@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Tema "de sistema" usado enquanto o Compose ainda não desenhou a tela (janela inicial).
+    O visual real do app é definido em ui/tema/Theme.kt (Material 3).
+-->
+<resources>
+    <style name="Theme.Lembrador" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

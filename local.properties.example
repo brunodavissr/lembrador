@@ -1,0 +1,7 @@
+# Modelo do arquivo local.properties.
+# Copie este conteúdo para um arquivo chamado "local.properties" na raiz do projeto
+# (o Android Studio já cria esse arquivo com a linha sdk.dir; basta adicionar a chave abaixo).
+# O local.properties NÃO é versionado, então a chave nunca vai para o GitHub.
+
+# Chave da API do Gemini, gerada no Google AI Studio (https://aistudio.google.com/apikey)
+GEMINI_API_KEY=cole_sua_chave_aqui

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Todos os textos visíveis ao usuário ficam aqui (nunca escritos direto no código). -->
+<resources>
+    <string name="app_name">Lembrador</string>
+
+    <!-- Abas da barra de navegação inferior -->
+    <string name="aba_gravar">Gravar</string>
+    <string name="aba_lembretes">Lembretes</string>
+
+    <!-- Textos temporários da Fase 0 (serão substituídos nas próximas fases) -->
+    <string name="home_placeholder">Em breve: toque para gravar seu lembrete por voz.</string>
+    <string name="lista_placeholder">Em breve: seus lembretes agendados aparecerão aqui.</string>
+</resources>
