@@ -1,0 +1,147 @@
+# Regras do projeto "Lembrador"
+
+Aplicativo Android nativo que cria lembretes a partir de um áudio gravado pelo usuário.
+
+## 1. Idioma
+
+- Todas as explicações, comentários no código, mensagens de commit, nomes de documentação e textos de ajuda devem ser escritos em **Português do Brasil**.
+- Nomes de classes, funções, variáveis e pacotes continuam em **inglês**, seguindo as convenções do Kotlin e do Android (ex.: `ReminderViewModel`, `scheduleAlarm`).
+- Mensagens de commit devem seguir o padrão Conventional Commits em português, por exemplo: `feat: adiciona gravação de áudio`, `fix: corrige agendamento de alarme no Android 14`.
+
+## 2. Perfil do desenvolvedor (aprendizado)
+
+- O desenvolvedor está **aprendendo Kotlin agora**.
+- Sempre explique **brevemente o porquê** das decisões arquiteturais (por que MVVM, por que Room, por que um `Repository`, etc.).
+- Sempre que introduzir um conceito novo de Kotlin ou Android pela primeira vez, explique-o em poucas linhas. Exemplos de conceitos que merecem explicação: `data class`, `sealed class`, `suspend fun`, `Flow`, `StateFlow`, `collectAsStateWithLifecycle`, `ViewModel`, `Entity`/`Dao` do Room, `BroadcastReceiver`, `PendingIntent`.
+- Prefira código **claro e legível** a código "esperto". Evite expressões muito concisas que escondam a lógica.
+- Explicações devem ser curtas e objetivas. Não despeje teoria: explique o necessário para entender a linha de código que está sendo escrita.
+
+## 3. Stack obrigatória
+
+| Área | Tecnologia |
+|---|---|
+| Linguagem | Kotlin (sem Java, exceto se for inevitável) |
+| Interface | Jetpack Compose com **Material 3** (`androidx.compose.material3`) |
+| Arquitetura | **MVVM**: `UI (Compose)` → `ViewModel` → `Repository` → `DataSource` (Room / Gemini / AlarmManager) |
+| Assíncrono | **Coroutines** e **Flow** (`StateFlow` para o estado da UI) |
+| Persistência local | **Room Database** |
+| Gravação de áudio | `MediaRecorder` (ou API equivalente do Android) |
+| Rede | Retrofit ou Ktor com `kotlinx.serialization` (escolher um e manter consistência) |
+| Agendamento | `AlarmManager` |
+
+### Regras de arquitetura
+
+- **UI não conhece banco, rede ou AlarmManager.** A UI apenas observa estados (`StateFlow`) e envia eventos para o `ViewModel`.
+- **ViewModel** não recebe `Context` de Activity. Quando precisar de `Application`, use `AndroidViewModel` ou injeção explícita.
+- **Repository** é a única fonte de verdade para os dados: decide se busca no Room, na API do Gemini ou agenda um alarme.
+- Nunca faça chamadas de rede ou acesso ao banco na thread principal. Use `viewModelScope` com `Dispatchers.IO` nas operações de I/O.
+- Use `suspend fun` para operações únicas (ex.: salvar lembrete) e `Flow` para dados que mudam ao longo do tempo (ex.: lista de lembretes).
+- Modele estados da tela com `sealed interface` (ex.: `Idle`, `Gravando`, `Processando`, `Sucesso`, `Erro`).
+
+## 4. Funcionalidades principais
+
+### 4.1 Gravação de áudio (input principal)
+- O fluxo principal começa com o usuário **gravando um áudio** (ex.: "me lembra de pagar a conta de luz amanhã às 10h").
+- Solicite a permissão `RECORD_AUDIO` em tempo de execução e trate o caso de permissão negada.
+- Mostre um estado visual claro de "gravando" e permita parar a gravação.
+- Libere sempre os recursos do `MediaRecorder` (`stop()` / `release()`), inclusive em caso de erro.
+- Salve o arquivo em armazenamento interno do app (`context.filesDir` / `cacheDir`).
+
+### 4.2 Interpretação com a API do Gemini
+- Envie o áudio para a API do **Gemini** pedindo uma resposta **estruturada em JSON** com o seguinte formato:
+
+```json
+{
+  "titulo": "Pagar conta de luz",
+  "data": "2026-12-04",
+  "hora": "10:00"
+}
+```
+
+- Use `responseMimeType = "application/json"` (ou o recurso equivalente de saída estruturada) para garantir que a resposta seja JSON.
+- Faça o parse com `kotlinx.serialization` ou Moshi/Gson, usando uma `data class` para o modelo.
+- Trate erros de rede, timeout, resposta vazia e JSON inválido. Nunca deixe o app travar por causa disso.
+- Informe a data de **hoje** no prompt enviado ao Gemini, para que ele consiga converter expressões como "amanhã" ou "sexta que vem" em datas exatas.
+- Mostre o resultado ao usuário para confirmação antes de salvar e agendar.
+
+### 4.3 Agendamento de despertador real (AlarmManager)
+- Use `AlarmManager` com disparo **exato**: `setExactAndAllowWhileIdle()` ou `setAlarmClock()`.
+- Declare no `AndroidManifest.xml` a permissão `SCHEDULE_EXACT_ALARM` (Android 12+) e verifique com `canScheduleExactAlarms()` antes de agendar. Se não houver permissão, leve o usuário às configurações.
+- Para tela cheia (**Full-Screen Intent**):
+  - Declare `USE_FULL_SCREEN_INTENT` no manifesto (Android 14+ pode exigir que o usuário conceda a permissão).
+  - Crie um canal de notificação com importância alta (`IMPORTANCE_HIGH`).
+  - Use `setFullScreenIntent(...)` na notificação do alarme, apontando para uma `Activity` que mostre o lembrete sobre a tela bloqueada.
+- Solicite `POST_NOTIFICATIONS` em tempo de execução (Android 13+).
+- Use `PendingIntent` com `FLAG_IMMUTABLE` (obrigatório no Android 12+). Use um `requestCode` único por lembrete (ex.: o `id` do Room).
+- Reagende os alarmes após reinicialização do aparelho com um `BroadcastReceiver` para `BOOT_COMPLETED` (ou use `WorkManager` para reagendar).
+- Ao excluir um lembrete, cancele o alarme correspondente com `cancel()` usando o mesmo `PendingIntent`.
+
+## 5. Boas práticas de segurança
+
+### 5.1 Chaves de API (OBRIGATÓRIO)
+- **Nunca** coloque chaves de API (Gemini ou qualquer outra) diretamente no código-fonte, em `strings.xml`, em arquivos versionados ou em commits.
+- Guarde a chave em **`local.properties`** (que já está no `.gitignore` padrão do Android):
+
+```properties
+# local.properties (NÃO versionar)
+GEMINI_API_KEY=sua_chave_aqui
+```
+
+- Exponha a chave ao código via **`BuildConfig`** no `build.gradle.kts` do módulo `app`:
+
+```kotlin
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) load(file.inputStream())
+}
+
+android {
+    defaultConfig {
+        buildConfigField("String", "GEMINI_API_KEY", "\"${localProperties.getProperty("GEMINI_API_KEY", "")}\"")
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+}
+```
+
+- Use `BuildConfig.GEMINI_API_KEY` no código. Trate o caso de chave vazia com uma mensagem clara.
+- Garanta que `local.properties` e `*.jks` / `*.keystore` estejam no `.gitignore`.
+- Antes de cada push, verifique que nenhuma chave foi commitada (ex.: `git grep -i "api_key"`).
+- **Limitação a lembrar:** qualquer chave embutida no APK pode ser extraída por quem baixar o app. Para uso em produção, o ideal é um backend intermediário que guarde a chave. Para este projeto de estudo, a abordagem acima é suficiente, mas o desenvolvedor deve estar ciente dessa limitação.
+
+### 5.2 Outras práticas
+- Não faça log de conteúdo sensível (áudio, transcrição, chaves) em produção.
+- Use `android:exported="false"` em `Activity`, `Service` e `Receiver` que não precisam ser acessados por outros apps. Exporte somente quando for necessário e explique o motivo.
+- Não desabilite certificados SSL nem `usesCleartextTraffic`.
+
+## 6. Organização do código
+
+Sugestão de pacotes (por camadas, dentro de `com.<empresa>.lembrador`):
+
+```
+ui/           → telas Compose, componentes e temas (Material 3)
+viewmodel/    → ViewModels e estados (sealed interfaces)
+data/         → Room (Entity, Dao, Database), Repository, DTOs de rede
+domain/       → modelos de negócio (data class Lembrete) e regras puras
+audio/        → gravação com MediaRecorder
+ai/           → cliente da API do Gemini e parser do JSON
+alarm/        → AlarmManager, BroadcastReceivers e notificações
+```
+
+- Mantenha `domain/` sem dependências do Android sempre que possível: isso facilita testes unitários.
+
+## 7. Qualidade e testes
+
+- Código Kotlin idiomático: prefira `val` a `var`, `data class` para modelos de dados e `sealed` para estados.
+- Não deixe imports não utilizados nem código comentado no commit final.
+- Não deixe warnings de compilação sem justificativa.
+- Escreva testes unitários para o parser do JSON do Gemini, para a lógica de cálculo de datas e para os `ViewModels` (usando `Turbine` ou `runTest`).
+- Quando introduzir uma biblioteca nova, explique brevemente para que ela serve.
+
+## 8. Comportamento esperado do assistente
+
+- Antes de criar muitos arquivos de uma vez, explique o plano em poucas linhas.
+- Ao gerar código, explique os conceitos novos que aparecem (regra da seção 2).
+- Ao sugerir uma decisão arquitetural, diga o motivo e, se relevante, a alternativa descartada.
+- Se algo nestas regras conflitar com um pedido específico, avise o desenvolvedor antes de seguir.
