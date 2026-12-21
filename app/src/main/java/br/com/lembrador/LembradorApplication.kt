@@ -1,6 +1,8 @@
 package br.com.lembrador
 
 import android.app.Application
+import br.com.lembrador.audio.AndroidAudioRecorder
+import br.com.lembrador.audio.AudioRecorder
 import br.com.lembrador.data.LembreteRepositoryImpl
 import br.com.lembrador.data.local.LembradorDatabase
 import br.com.lembrador.domain.LembreteRepository
@@ -24,5 +26,10 @@ class LembradorApplication : Application() {
     /** Ponto único de acesso aos lembretes para a camada de interface. */
     val repositorioLembretes: LembreteRepository by lazy {
         LembreteRepositoryImpl(banco.lembreteDao())
+    }
+
+    /** Gravador de áudio compartilhado (usa o MediaRecorder do Android). */
+    val audioRecorder: AudioRecorder by lazy {
+        AndroidAudioRecorder(this)
     }
 }
