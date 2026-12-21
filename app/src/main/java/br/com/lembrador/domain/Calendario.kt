@@ -1,0 +1,56 @@
+package br.com.lembrador.domain
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+/**
+ * Data e hora juntas. `data class` de novo: só agrupa dois valores e ganha `copy` de graça.
+ */
+data class DataEHora(
+    val data: LocalDate,
+    val hora: LocalTime,
+)
+
+/**
+ * Sugere a próxima hora cheia. 11:34 vira 12:00; 23:30 vira 00:00 do dia seguinte.
+ * Sempre fica no futuro, então o formulário já abre com um horário que dá para salvar.
+ */
+fun horarioSugerido(agora: LocalDateTime): DataEHora {
+    val proximaHoraCheia = agora
+        .plusHours(1)
+        .withMinute(0)
+        .withSecond(0)
+        .withNano(0)
+    return DataEHora(
+        data = proximaHoraCheia.toLocalDate(),
+        hora = proximaHoraCheia.toLocalTime(),
+    )
+}
+
+/**
+ * O seletor de data do Material 3 fala em milissegundos no fuso UTC, não na data local.
+ * Converter pelos dois lados evita o lembrete "pular" um dia em fusos como o de Brasília.
+ */
+fun LocalDate.paraMillisUtc(): Long {
+    return atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+}
+
+fun millisUtcParaLocalDate(millis: Long): LocalDate {
+    return Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+}
+
+/**
+ * Texto mostrado na tela. O banco guarda outro formato (ano-mês-dia) para ordenar certo.
+ */
+object FormatoLembrete {
+    private val data: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    private val hora: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+    fun data(valor: LocalDate): String = valor.format(data)
+
+    fun hora(valor: LocalTime): String = valor.format(hora)
+}

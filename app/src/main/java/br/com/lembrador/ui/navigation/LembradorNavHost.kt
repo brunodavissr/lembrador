@@ -6,7 +6,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import br.com.lembrador.ui.home.HomeScreen
-import br.com.lembrador.ui.lista.ListaLembretesScreen
+import br.com.lembrador.ui.lista.ListaLembretesRoute
 
 /**
  * Mapa de navegação: associa cada rota (texto) à tela correspondente.
@@ -26,7 +26,7 @@ fun LembradorNavHost(
             HomeScreen()
         }
         composable(route = Destino.LISTA.rota) {
-            ListaLembretesScreen()
+            ListaLembretesRoute()
         }
     }
 }
