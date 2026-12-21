@@ -5,6 +5,9 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Permissão de microfone para gravar o áudio do lembrete (pedida em tempo de execução). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:name=".LembradorApplication"
         android:allowBackup="false"

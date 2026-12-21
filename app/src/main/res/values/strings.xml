@@ -7,8 +7,21 @@
     <string name="aba_gravar">Gravar</string>
     <string name="aba_lembretes">Lembretes</string>
 
-    <!-- Texto temporário da tela Gravar (será substituído na Fase 2) -->
-    <string name="home_placeholder">Em breve: toque para gravar seu lembrete por voz.</string>
+    <!-- Tela de gravação de voz -->
+    <string name="gravacao_instrucao">Toque no microfone para gravar seu lembrete</string>
+    <string name="gravacao_exemplo">Ex.: “Me lembra de pagar a conta de luz amanhã às 10h”</string>
+    <string name="gravacao_iniciar">Iniciar gravação</string>
+    <string name="gravacao_em_andamento">Gravando…</string>
+    <string name="gravacao_parar">Parar gravação</string>
+    <string name="gravacao_concluida">Áudio gravado!</string>
+    <string name="gravacao_duracao">Duração: %1$s</string>
+    <string name="gravacao_proximo_passo_gemini">Na próxima fase este áudio será interpretado pela IA (Gemini).</string>
+    <string name="gravacao_gravar_novamente">Gravar novamente</string>
+    <string name="gravacao_permissao_negada_titulo">Precisamos do microfone</string>
+    <string name="gravacao_permissao_negada_descricao">Permita o acesso ao microfone para gravar seus lembretes por voz.</string>
+    <string name="gravacao_tentar_novamente">Tentar novamente</string>
+    <string name="gravacao_erro_iniciar">Não foi possível iniciar a gravação.</string>
+    <string name="gravacao_erro_parar">Gravação muito curta ou falhou ao salvar. Tente de novo.</string>
 
     <!-- Tela de lembretes -->
     <string name="novo_lembrete">Novo lembrete</string>
