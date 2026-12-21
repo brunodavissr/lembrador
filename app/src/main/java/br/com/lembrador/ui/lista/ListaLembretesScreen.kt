@@ -1,15 +1,206 @@
 package br.com.lembrador.ui.lista
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import br.com.lembrador.LembradorApplication
 import br.com.lembrador.R
+import br.com.lembrador.domain.FormatoLembrete
+import br.com.lembrador.domain.Lembrete
 import br.com.lembrador.ui.componentes.TextoCentralizado
+import br.com.lembrador.ui.tema.Dimensoes
+import java.time.LocalDate
+import java.time.LocalTime
 
 /**
- * Tela de lembretes agendados (placeholder da Fase 0).
- * Na Fase 1 ela exibirá a lista vinda do banco de dados Room.
+ * "Route" é a parte da tela que conhece o ViewModel. Ela lê os estados e repassa os eventos.
+ * A tela de verdade fica em [ListaLembretesScreen], que não sabe de onde vêm os dados.
+ *
+ * `collectAsStateWithLifecycle` transforma um `StateFlow` em estado do Compose: quando o valor
+ * muda, a tela é redesenhada. Ele para de observar quando o app vai para segundo plano.
  */
 @Composable
-fun ListaLembretesScreen() {
-    TextoCentralizado(texto = stringResource(R.string.lista_placeholder))
+fun ListaLembretesRoute() {
+    val aplicativo = LocalContext.current.applicationContext as LembradorApplication
+    val viewModel: ListaLembretesViewModel = viewModel(
+        factory = ListaLembretesViewModel.factory(aplicativo.repositorioLembretes),
+    )
+
+    val estado by viewModel.estado.collectAsStateWithLifecycle()
+    val formulario by viewModel.formulario.collectAsStateWithLifecycle()
+    val erroExclusao by viewModel.erroExclusao.collectAsStateWithLifecycle()
+
+    ListaLembretesScreen(
+        estado = estado,
+        formulario = formulario,
+        erroExclusao = erroExclusao,
+        onNovoLembrete = viewModel::abrirFormulario,
+        onFecharFormulario = viewModel::fecharFormulario,
+        onTituloAlterado = viewModel::alterarTitulo,
+        onDataAlterada = viewModel::alterarData,
+        onHoraAlterada = viewModel::alterarHora,
+        onSalvar = viewModel::salvar,
+        onExcluir = viewModel::excluir,
+        onErroExclusaoExibido = viewModel::dispensarErroExclusao,
+    )
+}
+
+/**
+ * Tela sem lógica própria: recebe o estado e avisa os eventos por funções (`onXxx`).
+ * Por não depender do ViewModel, ela pode ser testada e visualizada isoladamente.
+ */
+@Composable
+fun ListaLembretesScreen(
+    estado: ListaLembretesUiState,
+    formulario: FormularioLembrete?,
+    erroExclusao: Boolean,
+    onNovoLembrete: () -> Unit,
+    onFecharFormulario: () -> Unit,
+    onTituloAlterado: (String) -> Unit,
+    onDataAlterada: (LocalDate) -> Unit,
+    onHoraAlterada: (LocalTime) -> Unit,
+    onSalvar: () -> Unit,
+    onExcluir: (Long) -> Unit,
+    onErroExclusaoExibido: () -> Unit,
+) {
+    val mensagemErroExclusao = stringResource(R.string.erro_excluir)
+    val estadoSnackbar = remember { SnackbarHostState() }
+
+    // LaunchedEffect executa o bloco quando `erroExclusao` vira true. Ele é o lugar certo para
+    // disparar efeitos, como mostrar uma mensagem, sem fazer isso a cada recomposição.
+    LaunchedEffect(erroExclusao) {
+        if (erroExclusao) {
+            estadoSnackbar.showSnackbar(mensagemErroExclusao)
+            onErroExclusaoExibido()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = estadoSnackbar) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onNovoLembrete,
+                icon = { Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null) },
+                text = { Text(text = stringResource(R.string.novo_lembrete)) },
+            )
+        },
+    ) { espacamentoInterno ->
+        when (estado) {
+            ListaLembretesUiState.Carregando -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(espacamentoInterno),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+
+            is ListaLembretesUiState.Pronta -> ConteudoPronto(
+                lembretes = estado.lembretes,
+                onExcluir = onExcluir,
+                modifier = Modifier.padding(espacamentoInterno),
+            )
+        }
+    }
+
+    if (formulario != null) {
+        FormularioLembreteDialog(
+            formulario = formulario,
+            onFechar = onFecharFormulario,
+            onTituloAlterado = onTituloAlterado,
+            onDataAlterada = onDataAlterada,
+            onHoraAlterada = onHoraAlterada,
+            onSalvar = onSalvar,
+        )
+    }
+}
+
+@Composable
+private fun ConteudoPronto(
+    lembretes: List<Lembrete>,
+    onExcluir: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (lembretes.isEmpty()) {
+        TextoCentralizado(
+            texto = stringResource(R.string.lista_vazia),
+            modifier = modifier,
+        )
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(Dimensoes.EspacamentoPadrao),
+        verticalArrangement = Arrangement.spacedBy(Dimensoes.EspacamentoPequeno),
+    ) {
+        // `key` diz ao Compose qual item é qual, para ele animar e reaproveitar corretamente.
+        items(items = lembretes, key = { it.id }) { lembrete ->
+            ItemLembrete(
+                lembrete = lembrete,
+                onExcluir = { onExcluir(lembrete.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ItemLembrete(
+    lembrete: Lembrete,
+    onExcluir: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Dimensoes.EspacamentoPadrao),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = lembrete.titulo,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.data_hora_lembrete,
+                        FormatoLembrete.data(lembrete.data),
+                        FormatoLembrete.hora(lembrete.hora),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            TextButton(onClick = onExcluir) {
+                Text(text = stringResource(R.string.excluir))
+            }
+        }
+    }
 }

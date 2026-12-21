@@ -7,7 +7,24 @@
     <string name="aba_gravar">Gravar</string>
     <string name="aba_lembretes">Lembretes</string>
 
-    <!-- Textos temporários da Fase 0 (serão substituídos nas próximas fases) -->
+    <!-- Texto temporário da tela Gravar (será substituído na Fase 2) -->
     <string name="home_placeholder">Em breve: toque para gravar seu lembrete por voz.</string>
-    <string name="lista_placeholder">Em breve: seus lembretes agendados aparecerão aqui.</string>
+
+    <!-- Tela de lembretes -->
+    <string name="novo_lembrete">Novo lembrete</string>
+    <string name="lista_vazia">Nenhum lembrete ainda. Toque em “Novo lembrete” para criar o primeiro.</string>
+    <string name="data_hora_lembrete">%1$s às %2$s</string>
+    <string name="excluir">Excluir</string>
+    <string name="erro_excluir">Não foi possível excluir o lembrete.</string>
+
+    <!-- Formulário de novo lembrete -->
+    <string name="campo_titulo">Título (ex.: Pagar conta de luz)</string>
+    <string name="campo_data">Data: %1$s</string>
+    <string name="campo_hora">Hora: %1$s</string>
+    <string name="salvar">Salvar</string>
+    <string name="cancelar">Cancelar</string>
+    <string name="ok">OK</string>
+    <string name="erro_titulo_vazio">Digite um título para o lembrete.</string>
+    <string name="erro_horario_no_passado">Escolha um horário no futuro.</string>
+    <string name="erro_falha_ao_salvar">Não foi possível salvar. Tente de novo.</string>
 </resources>

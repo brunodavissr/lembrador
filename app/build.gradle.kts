@@ -4,6 +4,9 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    // KSP lê anotações (como as do Room) e gera código na compilação.
+    // Faz o mesmo papel do kapt, que é mais antigo e deixa o build mais lento.
+    alias(libs.plugins.ksp)
 }
 
 // --- Leitura da chave da API a partir do local.properties (arquivo NÃO versionado) ---
@@ -72,7 +75,22 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.navigation.compose)
 
+    // viewModel() no Compose e collectAsStateWithLifecycle, que observa o estado
+    // só enquanto a tela está visível.
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+
+    // Room: banco SQLite com API em Kotlin. O compiler gera a implementação do Dao.
+    // O room-ktx permite que o Dao devolva Flow e use funções suspend.
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    // coroutines-test troca o relógio e o dispatcher por versões controláveis.
+    // Turbine lê, em ordem, cada valor emitido por um Flow.
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
 }

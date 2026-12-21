@@ -1,2 +1,3 @@
 # Regras do R8/ProGuard (minificação do build de release).
-# Serão adicionadas aqui quando introduzirmos bibliotecas que precisem (ex.: Retrofit, Room).
+# O Room já traz as regras de que precisa dentro da própria biblioteca.
+# Novas regras entram aqui quando uma biblioteca pedir (ex.: Retrofit).
