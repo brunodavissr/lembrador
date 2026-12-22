@@ -1,11 +1,23 @@
 package br.com.lembrador.ui.home
 
 import br.com.lembrador.audio.AudioRecorder
+import br.com.lembrador.domain.InterpretadorDeAudio
+import br.com.lembrador.domain.Lembrete
+import br.com.lembrador.domain.LembreteRepository
+import br.com.lembrador.domain.MotivoFalhaInterpretacao
+import br.com.lembrador.domain.ResultadoInterpretacao
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -19,45 +31,60 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Testes do [HomeViewModel] usando um gravador falso em memória.
+ * Testes do [HomeViewModel] com gravador, interpretador e repositório falsos (em memória).
  *
  * Com o `StandardTestDispatcher`, controlamos o tempo do cronômetro com `advanceTimeBy`
- * sem precisar esperar segundos reais durante o teste.
+ * sem esperar segundos reais.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
-    private val tempDir = File(System.getProperty("java.io.tmpdir"))
-    private lateinit var fakeRecorder: FakeAudioRecorder
+    private val pastaTemporaria: File = File(requireNotNull(System.getProperty("java.io.tmpdir")))
+    private val agora = LocalDateTime.of(2026, 12, 21, 10, 0)
+
+    private lateinit var gravadorFalso: GravadorFalso
+    private lateinit var interpretadorFalso: InterpretadorFalso
+    private lateinit var repositorioFalso: RepositorioFalso
 
     @Before
-    fun setUp() {
+    fun preparar() {
         Dispatchers.setMain(dispatcher)
-        fakeRecorder = FakeAudioRecorder()
+        gravadorFalso = GravadorFalso()
+        interpretadorFalso = InterpretadorFalso()
+        repositorioFalso = RepositorioFalso()
     }
 
     @After
-    fun tearDown() {
+    fun limpar() {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel() = HomeViewModel(
-        audioRecorder = fakeRecorder,
-        outputDirectory = tempDir,
+    private fun criarViewModel() = HomeViewModel(
+        audioRecorder = gravadorFalso,
+        outputDirectory = pastaTemporaria,
+        interpretador = interpretadorFalso,
+        repositorio = repositorioFalso,
+        agora = { agora },
         ioDispatcher = dispatcher,
+    )
+
+    private fun lembreteDeTeste() = Lembrete(
+        titulo = "Pagar conta de luz",
+        data = LocalDate.of(2026, 12, 22),
+        hora = LocalTime.of(10, 0),
     )
 
     @Test
     fun `estado inicial e Idle`() {
-        val viewModel = createViewModel()
+        val viewModel = criarViewModel()
 
         assertEquals(RecordingUiState.Idle, viewModel.uiState.value)
     }
 
     @Test
     fun `iniciar gravacao muda para Recording e incrementa os segundos`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
+        val viewModel = criarViewModel()
 
         viewModel.startRecording()
         runCurrent()
@@ -73,8 +100,8 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `parar gravacao muda para Recorded com o arquivo e a duracao`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
+    fun `parar gravacao muda para Recorded com a duracao`() = runTest(dispatcher) {
+        val viewModel = criarViewModel()
 
         viewModel.startRecording()
         runCurrent()
@@ -84,14 +111,12 @@ class HomeViewModelTest {
         viewModel.stopRecording()
         advanceUntilIdle()
 
-        val state = viewModel.uiState.value as RecordingUiState.Recorded
-        assertEquals(2, state.durationSeconds)
-        assertTrue(state.filePath.endsWith("lembrete_audio.m4a"))
+        assertEquals(RecordingUiState.Recorded(durationSeconds = 2), viewModel.uiState.value)
     }
 
     @Test
     fun `permissao negada atualiza o estado para PermissionDenied`() {
-        val viewModel = createViewModel()
+        val viewModel = criarViewModel()
 
         viewModel.onPermissionDenied()
 
@@ -100,8 +125,8 @@ class HomeViewModelTest {
 
     @Test
     fun `falha ao iniciar gravacao muda para Error StartFailed`() = runTest(dispatcher) {
-        fakeRecorder.failOnStart = true
-        val viewModel = createViewModel()
+        gravadorFalso.falharAoIniciar = true
+        val viewModel = criarViewModel()
 
         viewModel.startRecording()
         advanceUntilIdle()
@@ -111,8 +136,8 @@ class HomeViewModelTest {
 
     @Test
     fun `falha ao parar gravacao muda para Error StopFailed`() = runTest(dispatcher) {
-        fakeRecorder.failOnStop = true
-        val viewModel = createViewModel()
+        gravadorFalso.falharAoParar = true
+        val viewModel = criarViewModel()
 
         viewModel.startRecording()
         runCurrent()
@@ -124,8 +149,88 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `reset volta para Idle`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
+    fun `interpretar com sucesso mostra o lembrete para confirmacao`() = runTest(dispatcher) {
+        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
+        val viewModel = criarViewModel()
+        levarAoEstadoRecorded(viewModel)
+
+        viewModel.interpretarGravacao()
+        advanceUntilIdle()
+
+        assertEquals(RecordingUiState.Interpreted(lembreteDeTeste()), viewModel.uiState.value)
+        assertEquals(agora, interpretadorFalso.agoraRecebido)
+    }
+
+    @Test
+    fun `falha na interpretacao mostra o motivo e permite tentar de novo`() = runTest(dispatcher) {
+        interpretadorFalso.resultado = ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.SemConexao)
+        val viewModel = criarViewModel()
+        levarAoEstadoRecorded(viewModel)
+
+        viewModel.interpretarGravacao()
+        advanceUntilIdle()
+
+        assertEquals(
+            RecordingUiState.InterpretationFailed(MotivoFalhaInterpretacao.SemConexao),
+            viewModel.uiState.value,
+        )
+
+        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
+        viewModel.interpretarGravacao()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value is RecordingUiState.Interpreted)
+    }
+
+    @Test
+    fun `excecao inesperada na interpretacao vira ErroInesperado`() = runTest(dispatcher) {
+        interpretadorFalso.lancarExcecao = true
+        val viewModel = criarViewModel()
+        levarAoEstadoRecorded(viewModel)
+
+        viewModel.interpretarGravacao()
+        advanceUntilIdle()
+
+        assertEquals(
+            RecordingUiState.InterpretationFailed(MotivoFalhaInterpretacao.ErroInesperado),
+            viewModel.uiState.value,
+        )
+    }
+
+    @Test
+    fun `confirmar salva o lembrete no repositorio`() = runTest(dispatcher) {
+        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
+        val viewModel = criarViewModel()
+        levarAoEstadoRecorded(viewModel)
+        viewModel.interpretarGravacao()
+        advanceUntilIdle()
+
+        viewModel.confirmarLembrete()
+        advanceUntilIdle()
+
+        assertEquals(RecordingUiState.Saved(lembreteDeTeste()), viewModel.uiState.value)
+        assertEquals(listOf(lembreteDeTeste()), repositorioFalso.salvos())
+    }
+
+    @Test
+    fun `falha ao salvar mostra erro SaveFailed`() = runTest(dispatcher) {
+        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
+        repositorioFalso.falharAoSalvar = true
+        val viewModel = criarViewModel()
+        levarAoEstadoRecorded(viewModel)
+        viewModel.interpretarGravacao()
+        advanceUntilIdle()
+
+        viewModel.confirmarLembrete()
+        advanceUntilIdle()
+
+        assertEquals(RecordingUiState.Error(RecordingError.SaveFailed), viewModel.uiState.value)
+        assertTrue(repositorioFalso.salvos().isEmpty())
+    }
+
+    @Test
+    fun `reset volta para Idle`() {
+        val viewModel = criarViewModel()
         viewModel.onPermissionDenied()
 
         viewModel.reset()
@@ -133,25 +238,71 @@ class HomeViewModelTest {
         assertEquals(RecordingUiState.Idle, viewModel.uiState.value)
     }
 
-    private class FakeAudioRecorder : AudioRecorder {
-        var failOnStart = false
-        var failOnStop = false
-        private var currentFile: File? = null
+    /**
+     * Atalho de teste: leva o ViewModel ao estado Recorded pelo caminho real (gravar e parar).
+     *
+     * Paramos a gravação antes de `advanceUntilIdle()`: enquanto o cronômetro roda, sempre há
+     * um próximo segundo agendado, e o teste nunca terminaria esperando a fila ficar vazia.
+     */
+    private fun TestScope.levarAoEstadoRecorded(viewModel: HomeViewModel) {
+        viewModel.startRecording()
+        runCurrent()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+        check(viewModel.uiState.value is RecordingUiState.Recorded) {
+            "Esperava Recorded, veio ${viewModel.uiState.value}"
+        }
+    }
+
+    private class GravadorFalso : AudioRecorder {
+        var falharAoIniciar = false
+        var falharAoParar = false
+        private var arquivoAtual: File? = null
 
         override fun start(outputFile: File) {
-            if (failOnStart) throw IOException("falha simulada ao iniciar")
-            currentFile = outputFile
+            if (falharAoIniciar) throw IOException("falha simulada ao iniciar")
+            arquivoAtual = outputFile
         }
 
         override fun stop(): File? {
-            val file = currentFile
-            currentFile = null
-            if (failOnStop) throw RuntimeException("falha simulada ao parar")
-            return file
+            val arquivo = arquivoAtual
+            arquivoAtual = null
+            if (falharAoParar) throw RuntimeException("falha simulada ao parar")
+            return arquivo
         }
 
         override fun release() {
-            currentFile = null
+            arquivoAtual = null
         }
+    }
+
+    private class InterpretadorFalso : InterpretadorDeAudio {
+        var resultado: ResultadoInterpretacao = ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.ErroInesperado)
+        var lancarExcecao = false
+        var agoraRecebido: LocalDateTime? = null
+
+        override suspend fun interpretar(audio: File, agora: LocalDateTime): ResultadoInterpretacao {
+            agoraRecebido = agora
+            if (lancarExcecao) throw IllegalStateException("falha simulada")
+            return resultado
+        }
+    }
+
+    private class RepositorioFalso : LembreteRepository {
+        private val lembretes = MutableStateFlow<List<Lembrete>>(emptyList())
+        var falharAoSalvar = false
+
+        override fun observar(): Flow<List<Lembrete>> = lembretes
+
+        override suspend fun salvar(lembrete: Lembrete) {
+            if (falharAoSalvar) throw IOException("falha simulada")
+            lembretes.update { atual -> atual + lembrete }
+        }
+
+        override suspend fun excluir(id: Long) {
+            lembretes.update { atual -> atual.filter { it.id != id } }
+        }
+
+        fun salvos(): List<Lembrete> = lembretes.value
     }
 }

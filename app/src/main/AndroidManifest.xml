@@ -8,6 +8,9 @@
     <!-- Permissão de microfone para gravar o áudio do lembrete (pedida em tempo de execução). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Internet para enviar o áudio à API do Gemini (a conexão usa HTTPS). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".LembradorApplication"
         android:allowBackup="false"

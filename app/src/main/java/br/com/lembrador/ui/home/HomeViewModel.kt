@@ -5,7 +5,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import br.com.lembrador.audio.AudioRecorder
+import br.com.lembrador.domain.InterpretadorDeAudio
+import br.com.lembrador.domain.Lembrete
+import br.com.lembrador.domain.LembreteRepository
+import br.com.lembrador.domain.MotivoFalhaInterpretacao
+import br.com.lembrador.domain.ResultadoInterpretacao
 import java.io.File
+import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -18,9 +24,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Estados possíveis da tela de gravação.
+ * Estados possíveis da tela de gravação e interpretação.
  *
  * Usar `sealed interface` garante que a tela trate todos os cenários no `when`.
+ * O fluxo feliz é: Idle → Recording → Recorded → Interpreting → Interpreted → Saved.
  */
 sealed interface RecordingUiState {
     /** Aguardando o usuário tocar para gravar. */
@@ -29,36 +36,54 @@ sealed interface RecordingUiState {
     /** Gravando áudio no momento, com o contador de segundos decorridos. */
     data class Recording(val elapsedSeconds: Int) : RecordingUiState
 
-    /** Gravação concluída com sucesso. Na Fase 3 este arquivo será enviado ao Gemini. */
-    data class Recorded(val filePath: String, val durationSeconds: Int) : RecordingUiState
+    /** Gravação concluída. O usuário decide se quer interpretar o áudio. */
+    data class Recorded(val durationSeconds: Int) : RecordingUiState
+
+    /** O Gemini está analisando o áudio. */
+    data object Interpreting : RecordingUiState
+
+    /** Lembrete interpretado. O usuário confirma antes de salvar. */
+    data class Interpreted(val lembrete: Lembrete) : RecordingUiState
+
+    /** A interpretação falhou. O áudio continua disponível para tentar de novo. */
+    data class InterpretationFailed(val motivo: MotivoFalhaInterpretacao) : RecordingUiState
+
+    /** Lembrete salvo no banco. Na Fase 4 ele também ganhará um alarme. */
+    data class Saved(val lembrete: Lembrete) : RecordingUiState
 
     /** O usuário negou a permissão de microfone. */
     data object PermissionDenied : RecordingUiState
 
-    /** Ocorreu um erro ao iniciar ou encerrar a gravação. */
+    /** Erro ao gravar ou salvar. */
     data class Error(val reason: RecordingError) : RecordingUiState
 }
 
-/** Motivos de erro tipados para que os textos visíveis fiquem em `strings.xml`. */
+/** Motivos de erro de gravação e salvamento. */
 sealed interface RecordingError {
     data object StartFailed : RecordingError
     data object StopFailed : RecordingError
+    data object SaveFailed : RecordingError
 }
 
 /**
- * ViewModel da tela inicial (gravação de voz).
+ * ViewModel da tela de gravação: grava, interpreta com a IA e salva depois da confirmação.
  *
- * Não recebe `Context` de Activity: depende só de [AudioRecorder] e de um diretório de saída,
- * mantendo a lógica fácil de testar com um gravador falso em memória.
+ * Ele não recebe `Context` de Activity. Depende só de interfaces ([AudioRecorder],
+ * [InterpretadorDeAudio], [LembreteRepository]), o que permite testar tudo com versões falsas.
  */
 class HomeViewModel(
     private val audioRecorder: AudioRecorder,
     private val outputDirectory: File,
+    private val interpretador: InterpretadorDeAudio,
+    private val repositorio: LembreteRepository,
+    private val agora: () -> LocalDateTime = { LocalDateTime.now() },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<RecordingUiState>(RecordingUiState.Idle)
     val uiState: StateFlow<RecordingUiState> = _uiState.asStateFlow()
+
+    private val arquivoAudio = File(outputDirectory, AUDIO_FILE_NAME)
 
     private var timerJob: Job? = null
     private var elapsedSeconds: Int = 0
@@ -67,11 +92,10 @@ class HomeViewModel(
     fun startRecording() {
         if (_uiState.value is RecordingUiState.Recording) return
 
-        val outputFile = File(outputDirectory, AUDIO_FILE_NAME)
         viewModelScope.launch {
             try {
                 withContext(ioDispatcher) {
-                    audioRecorder.start(outputFile)
+                    audioRecorder.start(arquivoAudio)
                 }
                 elapsedSeconds = 0
                 _uiState.value = RecordingUiState.Recording(elapsedSeconds = 0)
@@ -84,7 +108,7 @@ class HomeViewModel(
         }
     }
 
-    /** Para a gravação, libera o microfone e expõe o arquivo gerado. */
+    /** Para a gravação, libera o microfone e avança para o estado [RecordingUiState.Recorded]. */
     fun stopRecording() {
         if (_uiState.value !is RecordingUiState.Recording) return
 
@@ -97,10 +121,7 @@ class HomeViewModel(
                     audioRecorder.stop()
                 }
                 if (savedFile != null) {
-                    _uiState.value = RecordingUiState.Recorded(
-                        filePath = savedFile.absolutePath,
-                        durationSeconds = duration,
-                    )
+                    _uiState.value = RecordingUiState.Recorded(durationSeconds = duration)
                 } else {
                     _uiState.value = RecordingUiState.Idle
                 }
@@ -108,6 +129,54 @@ class HomeViewModel(
                 throw cancellation
             } catch (_: Exception) {
                 _uiState.value = RecordingUiState.Error(RecordingError.StopFailed)
+            }
+        }
+    }
+
+    /**
+     * Envia o áudio para a IA. Pode ser chamado de [RecordingUiState.Recorded] ou de
+     * [RecordingUiState.InterpretationFailed], para tentar de novo com o mesmo áudio.
+     */
+    fun interpretarGravacao() {
+        val estadoAtual = _uiState.value
+        val podeInterpretar = estadoAtual is RecordingUiState.Recorded ||
+            estadoAtual is RecordingUiState.InterpretationFailed
+        if (!podeInterpretar) return
+
+        _uiState.value = RecordingUiState.Interpreting
+
+        viewModelScope.launch {
+            try {
+                when (val resultado = interpretador.interpretar(arquivoAudio, agora())) {
+                    is ResultadoInterpretacao.Sucesso -> {
+                        apagarAudio()
+                        _uiState.value = RecordingUiState.Interpreted(resultado.lembrete)
+                    }
+                    is ResultadoInterpretacao.Falha -> {
+                        _uiState.value = RecordingUiState.InterpretationFailed(resultado.motivo)
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _uiState.value = RecordingUiState.InterpretationFailed(MotivoFalhaInterpretacao.ErroInesperado)
+            }
+        }
+    }
+
+    /** O usuário confirmou o lembrete interpretado: salva no banco. */
+    fun confirmarLembrete() {
+        val estadoAtual = _uiState.value as? RecordingUiState.Interpreted ?: return
+        val lembrete = estadoAtual.lembrete
+
+        viewModelScope.launch {
+            try {
+                repositorio.salvar(lembrete)
+                _uiState.value = RecordingUiState.Saved(lembrete)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _uiState.value = RecordingUiState.Error(RecordingError.SaveFailed)
             }
         }
     }
@@ -130,6 +199,13 @@ class HomeViewModel(
         audioRecorder.release()
     }
 
+    /** Apaga o áudio depois de interpretado: ele contém a voz do usuário e não precisa ficar guardado. */
+    private suspend fun apagarAudio() {
+        withContext(ioDispatcher) {
+            arquivoAudio.delete()
+        }
+    }
+
     private fun startTimer() {
         stopTimer()
         timerJob = viewModelScope.launch {
@@ -149,17 +225,21 @@ class HomeViewModel(
     }
 
     companion object {
-        private const val AUDIO_FILE_NAME = "lembrete_audio.m4a"
+        private const val AUDIO_FILE_NAME = "lembrete_audio.aac"
         private const val ONE_SECOND_MS = 1_000L
 
         fun factory(
             audioRecorder: AudioRecorder,
             outputDirectory: File,
+            interpretador: InterpretadorDeAudio,
+            repositorio: LembreteRepository,
         ) = viewModelFactory {
             initializer {
                 HomeViewModel(
                     audioRecorder = audioRecorder,
                     outputDirectory = outputDirectory,
+                    interpretador = interpretador,
+                    repositorio = repositorio,
                 )
             }
         }

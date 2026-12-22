@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -32,6 +33,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.com.lembrador.LembradorApplication
 import br.com.lembrador.R
+import br.com.lembrador.domain.FormatoLembrete
+import br.com.lembrador.domain.Lembrete
+import br.com.lembrador.domain.MotivoFalhaInterpretacao
 import br.com.lembrador.ui.tema.Dimensoes
 
 private val RECORD_BUTTON_SIZE = 96.dp
@@ -52,6 +56,8 @@ fun HomeRoute() {
         factory = HomeViewModel.factory(
             audioRecorder = application.audioRecorder,
             outputDirectory = application.cacheDir,
+            interpretador = application.interpretadorDeAudio,
+            repositorio = application.repositorioLembretes,
         ),
     )
 
@@ -85,11 +91,14 @@ fun HomeRoute() {
         onStartRecording = handleStartRecording,
         onStopRecording = viewModel::stopRecording,
         onReset = viewModel::reset,
+        onInterpretar = viewModel::interpretarGravacao,
+        onConfirmar = viewModel::confirmarLembrete,
     )
 }
 
 /**
- * Tela principal de gravação. Recebe apenas o estado e callbacks, sem conhecer `MediaRecorder` nem permissões.
+ * Tela principal de gravação. Recebe apenas o estado e callbacks, sem conhecer `MediaRecorder`,
+ * a IA nem o banco.
  */
 @Composable
 fun HomeScreen(
@@ -97,6 +106,8 @@ fun HomeScreen(
     onStartRecording: () -> Unit,
     onStopRecording: () -> Unit,
     onReset: () -> Unit,
+    onInterpretar: () -> Unit,
+    onConfirmar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -116,8 +127,25 @@ fun HomeScreen(
 
             is RecordingUiState.Recorded -> RecordedContent(
                 durationSeconds = uiState.durationSeconds,
+                onInterpretar = onInterpretar,
                 onRecordAgain = onReset,
             )
+
+            RecordingUiState.Interpreting -> InterpretingContent()
+
+            is RecordingUiState.Interpreted -> InterpretedContent(
+                lembrete = uiState.lembrete,
+                onConfirmar = onConfirmar,
+                onRecordAgain = onReset,
+            )
+
+            is RecordingUiState.InterpretationFailed -> InterpretationFailedContent(
+                motivo = uiState.motivo,
+                onTryAgain = onInterpretar,
+                onRecordAgain = onReset,
+            )
+
+            is RecordingUiState.Saved -> SavedContent(onRecordAgain = onReset)
 
             RecordingUiState.PermissionDenied -> PermissionDeniedContent(
                 onTryAgain = onStartRecording,
@@ -195,6 +223,7 @@ private fun RecordingContent(
 @Composable
 private fun RecordedContent(
     durationSeconds: Int,
+    onInterpretar: () -> Unit,
     onRecordAgain: () -> Unit,
 ) {
     Text(
@@ -207,16 +236,97 @@ private fun RecordedContent(
         text = stringResource(R.string.gravacao_duracao, formatDuration(durationSeconds)),
         style = MaterialTheme.typography.bodyLarge,
     )
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
+    Button(onClick = onInterpretar) {
+        Text(text = stringResource(R.string.gravacao_interpretar))
+    }
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
+    OutlinedButton(onClick = onRecordAgain) {
+        Text(text = stringResource(R.string.gravacao_gravar_novamente))
+    }
+}
+
+@Composable
+private fun InterpretingContent() {
+    CircularProgressIndicator()
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPadrao))
     Text(
-        text = stringResource(R.string.gravacao_proximo_passo_gemini),
-        style = MaterialTheme.typography.bodyMedium,
+        text = stringResource(R.string.gravacao_interpretando),
+        style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun InterpretedContent(
+    lembrete: Lembrete,
+    onConfirmar: () -> Unit,
+    onRecordAgain: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.gravacao_confirmar_titulo),
+        style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
     )
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
+    Text(
+        text = lembrete.titulo,
+        style = MaterialTheme.typography.headlineSmall,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
+    Text(
+        text = stringResource(
+            R.string.data_hora_lembrete,
+            FormatoLembrete.data(lembrete.data),
+            FormatoLembrete.hora(lembrete.hora),
+        ),
+        style = MaterialTheme.typography.bodyLarge,
+        textAlign = TextAlign.Center,
+    )
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
+    Button(onClick = onConfirmar) {
+        Text(text = stringResource(R.string.gravacao_confirmar_salvar))
+    }
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
     OutlinedButton(onClick = onRecordAgain) {
         Text(text = stringResource(R.string.gravacao_gravar_novamente))
+    }
+}
+
+@Composable
+private fun InterpretationFailedContent(
+    motivo: MotivoFalhaInterpretacao,
+    onTryAgain: () -> Unit,
+    onRecordAgain: () -> Unit,
+) {
+    Text(
+        text = mensagemDeMotivo(motivo),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.error,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
+    Button(onClick = onTryAgain) {
+        Text(text = stringResource(R.string.gravacao_tentar_novamente))
+    }
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
+    OutlinedButton(onClick = onRecordAgain) {
+        Text(text = stringResource(R.string.gravacao_gravar_novamente))
+    }
+}
+
+@Composable
+private fun SavedContent(onRecordAgain: () -> Unit) {
+    Text(
+        text = stringResource(R.string.gravacao_salvo),
+        style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
+    Button(onClick = onRecordAgain) {
+        Text(text = stringResource(R.string.gravacao_gravar_outro))
     }
 }
 
@@ -248,6 +358,7 @@ private fun ErrorContent(
     val message = when (reason) {
         RecordingError.StartFailed -> stringResource(R.string.gravacao_erro_iniciar)
         RecordingError.StopFailed -> stringResource(R.string.gravacao_erro_parar)
+        RecordingError.SaveFailed -> stringResource(R.string.gravacao_erro_salvar)
     }
 
     Text(
@@ -259,6 +370,22 @@ private fun ErrorContent(
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
     Button(onClick = onTryAgain) {
         Text(text = stringResource(R.string.gravacao_tentar_novamente))
+    }
+}
+
+/**
+ * `when` sobre o motivo da falha: o compilador exige uma mensagem para cada motivo possível.
+ */
+@Composable
+private fun mensagemDeMotivo(motivo: MotivoFalhaInterpretacao): String {
+    return when (motivo) {
+        MotivoFalhaInterpretacao.ChaveAusente -> stringResource(R.string.gravacao_erro_chave_ausente)
+        MotivoFalhaInterpretacao.ChaveInvalida -> stringResource(R.string.gravacao_erro_chave_invalida)
+        MotivoFalhaInterpretacao.SemConexao -> stringResource(R.string.gravacao_erro_sem_conexao)
+        MotivoFalhaInterpretacao.ErroDoServico -> stringResource(R.string.gravacao_erro_servico)
+        MotivoFalhaInterpretacao.RespostaVazia,
+        MotivoFalhaInterpretacao.RespostaInvalida -> stringResource(R.string.gravacao_erro_resposta)
+        MotivoFalhaInterpretacao.ErroInesperado -> stringResource(R.string.gravacao_erro_inesperado)
     }
 }
 
