@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -41,6 +42,22 @@ fun LocalDate.paraMillisUtc(): Long {
 
 fun millisUtcParaLocalDate(millis: Long): LocalDate {
     return Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+}
+
+/**
+ * Momento do lembrete em milissegundos desde 1970 (UTC), o formato que o AlarmManager usa.
+ * Usa o fuso do aparelho: "10:00" quer dizer 10:00 onde a pessoa está.
+ */
+fun Lembrete.momentoEmMillis(zona: ZoneId = ZoneId.systemDefault()): Long {
+    return LocalDateTime.of(data, hora).atZone(zona).toInstant().toEpochMilli()
+}
+
+/**
+ * `true` se o lembrete ainda não aconteceu. Um alarme para o passado tocaria na hora,
+ * então o repositório não agenda esses casos.
+ */
+fun Lembrete.estaNoFuturo(agora: LocalDateTime): Boolean {
+    return LocalDateTime.of(data, hora).isAfter(agora)
 }
 
 /**

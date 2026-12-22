@@ -8,6 +8,7 @@ import br.com.lembrador.domain.DataEHora
 import br.com.lembrador.domain.ErroDeLembrete
 import br.com.lembrador.domain.Lembrete
 import br.com.lembrador.domain.LembreteRepository
+import br.com.lembrador.domain.ResultadoSalvamento
 import br.com.lembrador.domain.horarioSugerido
 import br.com.lembrador.domain.validarNovoLembrete
 import java.time.LocalDate
@@ -79,6 +80,14 @@ class ListaLembretesViewModel(
     /** `null` quando o formulário está fechado. */
     val formulario: StateFlow<FormularioLembrete?> = _formulario.asStateFlow()
 
+    private val _avisoAlarme = MutableStateFlow<ResultadoSalvamento?>(null)
+
+    /**
+     * Preenchido quando o lembrete foi salvo, mas o alarme não foi agendado (sem permissão ou horário passado).
+     * `null` quando não há nada a avisar. A tela mostra o aviso e chama [dispensarAvisoAlarme].
+     */
+    val avisoAlarme: StateFlow<ResultadoSalvamento?> = _avisoAlarme.asStateFlow()
+
     private val _erroExclusao = MutableStateFlow(false)
 
     /** `true` quando a última exclusão falhou. A tela mostra uma mensagem e chama [dispensarErroExclusao]. */
@@ -127,9 +136,12 @@ class ListaLembretesViewModel(
 
         viewModelScope.launch {
             atualizarFormulario { it.copy(salvando = true, erro = null) }
-            val salvou = executarSeguro { repositorio.salvar(novo) }
-            if (salvou) {
+            val resultado = executarSeguro { repositorio.salvar(novo) }
+            if (resultado != null) {
                 _formulario.value = null
+                if (resultado != ResultadoSalvamento.AlarmeAgendado) {
+                    _avisoAlarme.value = resultado
+                }
             } else {
                 atualizarFormulario { it.copy(salvando = false, erro = ErroDeLembrete.FalhaAoSalvar) }
             }
@@ -138,7 +150,7 @@ class ListaLembretesViewModel(
 
     fun excluir(id: Long) {
         viewModelScope.launch {
-            val excluiu = executarSeguro { repositorio.excluir(id) }
+            val excluiu = executarSeguro { repositorio.excluir(id) } != null
             _erroExclusao.value = !excluiu
         }
     }
@@ -147,24 +159,27 @@ class ListaLembretesViewModel(
         _erroExclusao.value = false
     }
 
+    fun dispensarAvisoAlarme() {
+        _avisoAlarme.value = null
+    }
+
     /** Altera o formulário só se ele estiver aberto. `update` troca o valor de forma segura entre threads. */
     private fun atualizarFormulario(transformacao: (FormularioLembrete) -> FormularioLembrete) {
         _formulario.update { atual -> atual?.let(transformacao) }
     }
 
     /**
-     * Executa uma operação de banco e devolve `true` se ela deu certo.
-     * Erros viram `false` para a tela mostrar uma mensagem em vez de travar o app.
+     * Executa uma operação de banco e devolve o resultado dela. Se der erro, devolve `null`
+     * para a tela mostrar uma mensagem em vez de travar o app.
      * `CancellationException` é relançada: ela avisa que a tela foi fechada e não é um erro.
      */
-    private suspend fun executarSeguro(operacao: suspend () -> Unit): Boolean {
+    private suspend fun <T> executarSeguro(operacao: suspend () -> T): T? {
         return try {
             operacao()
-            true
         } catch (cancelamento: CancellationException) {
             throw cancelamento
         } catch (erro: Exception) {
-            false
+            null
         }
     }
 

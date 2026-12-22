@@ -6,6 +6,7 @@ import br.com.lembrador.domain.Lembrete
 import br.com.lembrador.domain.LembreteRepository
 import br.com.lembrador.domain.MotivoFalhaInterpretacao
 import br.com.lembrador.domain.ResultadoInterpretacao
+import br.com.lembrador.domain.ResultadoSalvamento
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -208,7 +209,10 @@ class HomeViewModelTest {
         viewModel.confirmarLembrete()
         advanceUntilIdle()
 
-        assertEquals(RecordingUiState.Saved(lembreteDeTeste()), viewModel.uiState.value)
+        assertEquals(
+            RecordingUiState.Saved(lembreteDeTeste(), ResultadoSalvamento.AlarmeAgendado),
+            viewModel.uiState.value,
+        )
         assertEquals(listOf(lembreteDeTeste()), repositorioFalso.salvos())
     }
 
@@ -294,14 +298,17 @@ class HomeViewModelTest {
 
         override fun observar(): Flow<List<Lembrete>> = lembretes
 
-        override suspend fun salvar(lembrete: Lembrete) {
+        override suspend fun salvar(lembrete: Lembrete): ResultadoSalvamento {
             if (falharAoSalvar) throw IOException("falha simulada")
             lembretes.update { atual -> atual + lembrete }
+            return ResultadoSalvamento.AlarmeAgendado
         }
 
         override suspend fun excluir(id: Long) {
             lembretes.update { atual -> atual.filter { it.id != id } }
         }
+
+        override suspend fun reagendarFuturos() = Unit
 
         fun salvos(): List<Lembrete> = lembretes.value
     }

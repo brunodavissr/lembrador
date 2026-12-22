@@ -10,6 +10,7 @@ import br.com.lembrador.domain.Lembrete
 import br.com.lembrador.domain.LembreteRepository
 import br.com.lembrador.domain.MotivoFalhaInterpretacao
 import br.com.lembrador.domain.ResultadoInterpretacao
+import br.com.lembrador.domain.ResultadoSalvamento
 import java.io.File
 import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
@@ -48,8 +49,14 @@ sealed interface RecordingUiState {
     /** A interpretação falhou. O áudio continua disponível para tentar de novo. */
     data class InterpretationFailed(val motivo: MotivoFalhaInterpretacao) : RecordingUiState
 
-    /** Lembrete salvo no banco. Na Fase 4 ele também ganhará um alarme. */
-    data class Saved(val lembrete: Lembrete) : RecordingUiState
+    /**
+     * Lembrete salvo no banco. [resultadoAlarme] diz se o alarme foi agendado,
+     * para a tela avisar quando não foi (sem permissão ou horário passado).
+     */
+    data class Saved(
+        val lembrete: Lembrete,
+        val resultadoAlarme: ResultadoSalvamento,
+    ) : RecordingUiState
 
     /** O usuário negou a permissão de microfone. */
     data object PermissionDenied : RecordingUiState
@@ -171,8 +178,8 @@ class HomeViewModel(
 
         viewModelScope.launch {
             try {
-                repositorio.salvar(lembrete)
-                _uiState.value = RecordingUiState.Saved(lembrete)
+                val resultadoAlarme = repositorio.salvar(lembrete)
+                _uiState.value = RecordingUiState.Saved(lembrete, resultadoAlarme)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
