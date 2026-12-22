@@ -33,9 +33,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.com.lembrador.LembradorApplication
 import br.com.lembrador.R
+import br.com.lembrador.alarm.abrirConfiguracoesDeAlarme
 import br.com.lembrador.domain.FormatoLembrete
 import br.com.lembrador.domain.Lembrete
 import br.com.lembrador.domain.MotivoFalhaInterpretacao
+import br.com.lembrador.domain.ResultadoSalvamento
+import br.com.lembrador.ui.alarme.mensagemDoAlarme
 import br.com.lembrador.ui.tema.Dimensoes
 
 private val RECORD_BUTTON_SIZE = 96.dp
@@ -93,6 +96,7 @@ fun HomeRoute() {
         onReset = viewModel::reset,
         onInterpretar = viewModel::interpretarGravacao,
         onConfirmar = viewModel::confirmarLembrete,
+        onAbrirConfiguracaoAlarme = { context.abrirConfiguracoesDeAlarme() },
     )
 }
 
@@ -108,6 +112,7 @@ fun HomeScreen(
     onReset: () -> Unit,
     onInterpretar: () -> Unit,
     onConfirmar: () -> Unit,
+    onAbrirConfiguracaoAlarme: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -145,7 +150,11 @@ fun HomeScreen(
                 onRecordAgain = onReset,
             )
 
-            is RecordingUiState.Saved -> SavedContent(onRecordAgain = onReset)
+            is RecordingUiState.Saved -> SavedContent(
+                resultadoAlarme = uiState.resultadoAlarme,
+                onAbrirConfiguracaoAlarme = onAbrirConfiguracaoAlarme,
+                onRecordAgain = onReset,
+            )
 
             RecordingUiState.PermissionDenied -> PermissionDeniedContent(
                 onTryAgain = onStartRecording,
@@ -318,13 +327,26 @@ private fun InterpretationFailedContent(
 }
 
 @Composable
-private fun SavedContent(onRecordAgain: () -> Unit) {
+private fun SavedContent(
+    resultadoAlarme: ResultadoSalvamento,
+    onAbrirConfiguracaoAlarme: () -> Unit,
+    onRecordAgain: () -> Unit,
+) {
+    // Se o alarme foi agendado, a mensagem padrão basta. Senão, explicamos o que faltou.
+    val idAviso = mensagemDoAlarme(resultadoAlarme)
     Text(
-        text = stringResource(R.string.gravacao_salvo),
+        text = stringResource(idAviso ?: R.string.gravacao_salvo),
         style = MaterialTheme.typography.titleMedium,
+        color = if (idAviso != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
     )
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
+    if (resultadoAlarme == ResultadoSalvamento.SemPermissaoDeAlarme) {
+        OutlinedButton(onClick = onAbrirConfiguracaoAlarme) {
+            Text(text = stringResource(R.string.aviso_permitir))
+        }
+        Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
+    }
     Button(onClick = onRecordAgain) {
         Text(text = stringResource(R.string.gravacao_gravar_outro))
     }

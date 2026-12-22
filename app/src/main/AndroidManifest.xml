@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Manifesto do app. As permissões (microfone, internet, alarmes exatos, notificações)
-    serão declaradas nas fases em que cada funcionalidade for implementada.
+    Manifesto do app. Declara as permissões e os componentes (Activities, receivers) que o sistema precisa conhecer.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -10,6 +9,18 @@
 
     <!-- Internet para enviar o áudio à API do Gemini (a conexão usa HTTPS). -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Alarmes exatos (Android 12+). O usuário concede nas configurações; checamos com canScheduleExactAlarms(). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!-- Notificações (Android 13+). Pedida em tempo de execução, ao abrir o app. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Tela cheia por cima da tela bloqueada quando o alarme dispara (Android 14+ pode exigir concessão do usuário). -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- Permite que o app seja avisado quando o aparelho termina de ligar, para reagendar os alarmes. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".LembradorApplication"
@@ -29,6 +40,28 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Tela do alarme. Aparece por cima da tela bloqueada e acende o aparelho, como um despertador. -->
+        <activity
+            android:name=".alarm.AlarmeActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Lembrador" />
+
+        <!-- Recebe o disparo do AlarmManager e mostra a notificação. Só o próprio app o usa, por isso não é exportado. -->
+        <receiver
+            android:name=".alarm.AlarmeReceiver"
+            android:exported="false" />
+
+        <!-- Reagenda os alarmes depois que o aparelho reinicia. O sistema envia BOOT_COMPLETED para receivers não exportados. -->
+        <receiver
+            android:name=".alarm.ReagendarAlarmesReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

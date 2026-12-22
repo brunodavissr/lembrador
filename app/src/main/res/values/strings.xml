@@ -54,4 +54,14 @@
     <string name="gravacao_erro_servico">O serviço de IA falhou. Tente de novo em instantes.</string>
     <string name="gravacao_erro_resposta">Não consegui entender o lembrete. Fale a data e a hora com clareza e tente de novo.</string>
     <string name="gravacao_erro_inesperado">Algo inesperado aconteceu. Tente de novo.</string>
+
+    <!-- Alarme e notificação -->
+    <string name="canal_alarmes_nome">Alarmes de lembretes</string>
+    <string name="canal_alarmes_descricao">Toca quando chega a hora de um lembrete.</string>
+    <string name="notificacao_lembrete_hora">Lembrete às %1$s</string>
+    <string name="alarme_titulo">Lembrete</string>
+    <string name="alarme_dispensar">Dispensar</string>
+    <string name="aviso_sem_permissao_alarme">Lembrete salvo, mas o alarme não foi agendado. Permita alarmes e lembretes para o app.</string>
+    <string name="aviso_horario_ja_passou">Lembrete salvo, mas o horário já passou, então o alarme não foi agendado.</string>
+    <string name="aviso_permitir">Permitir</string>
 </resources>

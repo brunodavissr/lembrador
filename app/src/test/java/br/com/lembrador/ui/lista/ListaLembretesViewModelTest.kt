@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import br.com.lembrador.domain.ErroDeLembrete
 import br.com.lembrador.domain.Lembrete
 import br.com.lembrador.domain.LembreteRepository
+import br.com.lembrador.domain.ResultadoSalvamento
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -162,6 +163,21 @@ class ListaLembretesViewModelTest {
     }
 
     @Test
+    fun `salvar sem permissao de alarme fecha o formulario e mostra aviso`() = runTest(dispatcher) {
+        repositorio.resultadoDoAlarme = ResultadoSalvamento.SemPermissaoDeAlarme
+        val viewModel = criarViewModel()
+        viewModel.abrirFormulario()
+        viewModel.alterarTitulo("Teste")
+        viewModel.alterarData(LocalDate.of(2026, 12, 9))
+
+        viewModel.salvar()
+        advanceUntilIdle()
+
+        assertNull(viewModel.formulario.value)
+        assertEquals(ResultadoSalvamento.SemPermissaoDeAlarme, viewModel.avisoAlarme.value)
+    }
+
+    @Test
     fun `falha ao excluir liga o aviso de erro`() = runTest(dispatcher) {
         repositorio.falharAoExcluir = true
         val viewModel = criarViewModel()
@@ -179,18 +195,22 @@ class ListaLembretesViewModelTest {
 
         var falharAoSalvar = false
         var falharAoExcluir = false
+        var resultadoDoAlarme: ResultadoSalvamento = ResultadoSalvamento.AlarmeAgendado
 
         override fun observar(): Flow<List<Lembrete>> = lembretes
 
-        override suspend fun salvar(lembrete: Lembrete) {
+        override suspend fun salvar(lembrete: Lembrete): ResultadoSalvamento {
             if (falharAoSalvar) throw IOException("falha simulada")
             lembretes.update { atual -> atual + lembrete.copy(id = proximoId++) }
+            return resultadoDoAlarme
         }
 
         override suspend fun excluir(id: Long) {
             if (falharAoExcluir) throw IOException("falha simulada")
             lembretes.update { atual -> atual.filter { it.id != id } }
         }
+
+        override suspend fun reagendarFuturos() = Unit
 
         fun lembretesSalvos(): List<Lembrete> = lembretes.value
     }

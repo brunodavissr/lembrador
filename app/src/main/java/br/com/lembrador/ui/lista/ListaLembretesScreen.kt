@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,8 +34,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.com.lembrador.LembradorApplication
 import br.com.lembrador.R
+import br.com.lembrador.alarm.abrirConfiguracoesDeAlarme
 import br.com.lembrador.domain.FormatoLembrete
 import br.com.lembrador.domain.Lembrete
+import br.com.lembrador.domain.ResultadoSalvamento
+import br.com.lembrador.ui.alarme.mensagemDoAlarme
 import br.com.lembrador.ui.componentes.TextoCentralizado
 import br.com.lembrador.ui.tema.Dimensoes
 import java.time.LocalDate
@@ -57,11 +61,14 @@ fun ListaLembretesRoute() {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val formulario by viewModel.formulario.collectAsStateWithLifecycle()
     val erroExclusao by viewModel.erroExclusao.collectAsStateWithLifecycle()
+    val avisoAlarme by viewModel.avisoAlarme.collectAsStateWithLifecycle()
+    val contexto = LocalContext.current
 
     ListaLembretesScreen(
         estado = estado,
         formulario = formulario,
         erroExclusao = erroExclusao,
+        avisoAlarme = avisoAlarme,
         onNovoLembrete = viewModel::abrirFormulario,
         onFecharFormulario = viewModel::fecharFormulario,
         onTituloAlterado = viewModel::alterarTitulo,
@@ -70,6 +77,8 @@ fun ListaLembretesRoute() {
         onSalvar = viewModel::salvar,
         onExcluir = viewModel::excluir,
         onErroExclusaoExibido = viewModel::dispensarErroExclusao,
+        onAvisoAlarmeExibido = viewModel::dispensarAvisoAlarme,
+        onAbrirConfiguracaoAlarme = { contexto.abrirConfiguracoesDeAlarme() },
     )
 }
 
@@ -82,6 +91,7 @@ fun ListaLembretesScreen(
     estado: ListaLembretesUiState,
     formulario: FormularioLembrete?,
     erroExclusao: Boolean,
+    avisoAlarme: ResultadoSalvamento?,
     onNovoLembrete: () -> Unit,
     onFecharFormulario: () -> Unit,
     onTituloAlterado: (String) -> Unit,
@@ -90,8 +100,12 @@ fun ListaLembretesScreen(
     onSalvar: () -> Unit,
     onExcluir: (Long) -> Unit,
     onErroExclusaoExibido: () -> Unit,
+    onAvisoAlarmeExibido: () -> Unit,
+    onAbrirConfiguracaoAlarme: () -> Unit,
 ) {
     val mensagemErroExclusao = stringResource(R.string.erro_excluir)
+    val rotuloPermitir = stringResource(R.string.aviso_permitir)
+    val contexto = LocalContext.current
     val estadoSnackbar = remember { SnackbarHostState() }
 
     // LaunchedEffect executa o bloco quando `erroExclusao` vira true. Ele é o lugar certo para
@@ -101,6 +115,21 @@ fun ListaLembretesScreen(
             estadoSnackbar.showSnackbar(mensagemErroExclusao)
             onErroExclusaoExibido()
         }
+    }
+
+    // Aviso de alarme não agendado. Quando falta permissão, o botão de ação leva às configurações.
+    LaunchedEffect(avisoAlarme) {
+        val resultado = avisoAlarme ?: return@LaunchedEffect
+        val idMensagem = mensagemDoAlarme(resultado) ?: return@LaunchedEffect
+        // Dentro de LaunchedEffect não dá para usar stringResource (é @Composable), então usamos o Context.
+        val acao = estadoSnackbar.showSnackbar(
+            message = contexto.getString(idMensagem),
+            actionLabel = if (resultado == ResultadoSalvamento.SemPermissaoDeAlarme) rotuloPermitir else null,
+        )
+        if (acao == SnackbarResult.ActionPerformed) {
+            onAbrirConfiguracaoAlarme()
+        }
+        onAvisoAlarmeExibido()
     }
 
     Scaffold(

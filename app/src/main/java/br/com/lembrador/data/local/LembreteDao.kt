@@ -17,8 +17,13 @@ interface LembreteDao {
     @Query("SELECT * FROM lembretes ORDER BY data ASC, hora ASC")
     fun observarTodos(): Flow<List<LembreteEntity>>
 
+    /** Lê todos os lembretes de uma vez. Usado para reagendar alarmes depois de reiniciar o aparelho. */
+    @Query("SELECT * FROM lembretes")
+    suspend fun listarTodos(): List<LembreteEntity>
+
+    /** Devolve o id que o banco gerou para a nova linha. O alarme precisa desse id. */
     @Insert
-    suspend fun inserir(lembrete: LembreteEntity)
+    suspend fun inserir(lembrete: LembreteEntity): Long
 
     @Query("DELETE FROM lembretes WHERE id = :id")
     suspend fun excluir(id: Long)

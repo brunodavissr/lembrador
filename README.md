@@ -4,7 +4,7 @@ Aplicativo Android nativo que cria lembretes a partir da sua voz: você grava um
 ("me lembra de pagar a conta de luz amanhã às 10h"), a IA do Google (Gemini) extrai título, data e hora,
 e o app agenda um despertador real que toca até com a tela bloqueada.
 
-> Projeto de estudo, em desenvolvimento por fases. Status atual: **Fase 2 (gravação de áudio)**.
+> Projeto de estudo, em desenvolvimento por fases. Status atual: **Fase 4 (alarmes com AlarmManager)**.
 
 ## Tecnologias
 
