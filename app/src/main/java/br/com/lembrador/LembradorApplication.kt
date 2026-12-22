@@ -1,21 +1,22 @@
 package br.com.lembrador
 
 import android.app.Application
+import br.com.lembrador.ai.GeminiInterpretadorDeAudio
+import br.com.lembrador.ai.criarClienteGemini
 import br.com.lembrador.audio.AndroidAudioRecorder
 import br.com.lembrador.audio.AudioRecorder
 import br.com.lembrador.data.LembreteRepositoryImpl
 import br.com.lembrador.data.local.LembradorDatabase
+import br.com.lembrador.domain.InterpretadorDeAudio
 import br.com.lembrador.domain.LembreteRepository
+import io.ktor.client.HttpClient
 
 /**
  * Classe [Application]: é criada uma única vez, antes de qualquer tela, e vive enquanto o app estiver
  * em execução. Por isso é o lugar ideal para inicializar coisas "globais".
  *
  * Aqui montamos as dependências compartilhadas (um "container" simples, sem biblioteca de injeção).
- * `by lazy` cria o objeto só na primeira vez que alguém pede: o banco não é aberto à toa
- * quando o app inicia.
- *
- * Nas próximas fases ela também vai criar o canal de notificação usado pelo alarme.
+ * `by lazy` cria cada objeto só na primeira vez que alguém pede, para o app abrir mais rápido.
  */
 class LembradorApplication : Application() {
 
@@ -31,5 +32,21 @@ class LembradorApplication : Application() {
     /** Gravador de áudio compartilhado (usa o MediaRecorder do Android). */
     val audioRecorder: AudioRecorder by lazy {
         AndroidAudioRecorder(this)
+    }
+
+    /** Cliente HTTP compartilhado. Criar um cliente é caro, então guardamos uma única instância. */
+    private val clienteGemini: HttpClient by lazy {
+        criarClienteGemini()
+    }
+
+    /**
+     * Interpretador que usa o Gemini. A chave vem do `local.properties` via `BuildConfig`
+     * e nunca aparece no código-fonte.
+     */
+    val interpretadorDeAudio: InterpretadorDeAudio by lazy {
+        GeminiInterpretadorDeAudio(
+            apiKey = BuildConfig.GEMINI_API_KEY,
+            httpClient = clienteGemini,
+        )
     }
 }

@@ -7,6 +7,8 @@ plugins {
     // KSP lê anotações (como as do Room) e gera código na compilação.
     // Faz o mesmo papel do kapt, que é mais antigo e deixa o build mais lento.
     alias(libs.plugins.ksp)
+    // Plugin que gera o código de leitura/escrita de JSON das classes marcadas com @Serializable.
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // --- Leitura da chave da API a partir do local.properties (arquivo NÃO versionado) ---
@@ -86,6 +88,14 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
+    // Ktor: cliente HTTP que chama a API do Gemini. O engine OkHttp faz a conexão de rede.
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.serialization.kotlinx.json)
+    // kotlinx.serialization converte as classes Kotlin em JSON (e o JSON de volta em classes).
+    implementation(libs.kotlinx.serialization.json)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
@@ -93,4 +103,6 @@ dependencies {
     // Turbine lê, em ordem, cada valor emitido por um Flow.
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    // MockEngine: simula as respostas do Gemini nos testes, sem rede.
+    testImplementation(libs.ktor.client.mock)
 }

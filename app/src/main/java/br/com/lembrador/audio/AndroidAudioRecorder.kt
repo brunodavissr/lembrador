@@ -8,7 +8,7 @@ import java.io.File
 /**
  * Implementação de [AudioRecorder] usando o `MediaRecorder` nativo do Android.
  *
- * Grava em MPEG-4 com áudio AAC (`.m4a`): arquivos pequenos e compatíveis com a API do Gemini.
+ * Grava em AAC bruto (`.aac`, formato ADTS): arquivos pequenos e um formato aceito pela API do Gemini.
  * Sempre libera o `MediaRecorder` em `stop()` e em caso de erro para não prender o microfone.
  */
 class AndroidAudioRecorder(
@@ -26,7 +26,7 @@ class AndroidAudioRecorder(
         try {
             mediaRecorder.apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setAudioEncodingBitRate(AUDIO_BIT_RATE)
                 setAudioSamplingRate(AUDIO_SAMPLING_RATE)

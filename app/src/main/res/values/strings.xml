@@ -7,22 +7,6 @@
     <string name="aba_gravar">Gravar</string>
     <string name="aba_lembretes">Lembretes</string>
 
-    <!-- Tela de gravação de voz -->
-    <string name="gravacao_instrucao">Toque no microfone para gravar seu lembrete</string>
-    <string name="gravacao_exemplo">Ex.: “Me lembra de pagar a conta de luz amanhã às 10h”</string>
-    <string name="gravacao_iniciar">Iniciar gravação</string>
-    <string name="gravacao_em_andamento">Gravando…</string>
-    <string name="gravacao_parar">Parar gravação</string>
-    <string name="gravacao_concluida">Áudio gravado!</string>
-    <string name="gravacao_duracao">Duração: %1$s</string>
-    <string name="gravacao_proximo_passo_gemini">Na próxima fase este áudio será interpretado pela IA (Gemini).</string>
-    <string name="gravacao_gravar_novamente">Gravar novamente</string>
-    <string name="gravacao_permissao_negada_titulo">Precisamos do microfone</string>
-    <string name="gravacao_permissao_negada_descricao">Permita o acesso ao microfone para gravar seus lembretes por voz.</string>
-    <string name="gravacao_tentar_novamente">Tentar novamente</string>
-    <string name="gravacao_erro_iniciar">Não foi possível iniciar a gravação.</string>
-    <string name="gravacao_erro_parar">Gravação muito curta ou falhou ao salvar. Tente de novo.</string>
-
     <!-- Tela de lembretes -->
     <string name="novo_lembrete">Novo lembrete</string>
     <string name="lista_vazia">Nenhum lembrete ainda. Toque em “Novo lembrete” para criar o primeiro.</string>
@@ -40,4 +24,34 @@
     <string name="erro_titulo_vazio">Digite um título para o lembrete.</string>
     <string name="erro_horario_no_passado">Escolha um horário no futuro.</string>
     <string name="erro_falha_ao_salvar">Não foi possível salvar. Tente de novo.</string>
+
+    <!-- Tela de gravação de voz -->
+    <string name="gravacao_instrucao">Toque no microfone para gravar seu lembrete</string>
+    <string name="gravacao_exemplo">Ex.: “Me lembra de pagar a conta de luz amanhã às 10h”</string>
+    <string name="gravacao_iniciar">Iniciar gravação</string>
+    <string name="gravacao_em_andamento">Gravando…</string>
+    <string name="gravacao_parar">Parar gravação</string>
+    <string name="gravacao_concluida">Áudio gravado!</string>
+    <string name="gravacao_duracao">Duração: %1$s</string>
+    <string name="gravacao_gravar_novamente">Gravar novamente</string>
+    <string name="gravacao_gravar_outro">Gravar outro lembrete</string>
+    <string name="gravacao_permissao_negada_titulo">Precisamos do microfone</string>
+    <string name="gravacao_permissao_negada_descricao">Permita o acesso ao microfone para gravar seus lembretes por voz.</string>
+    <string name="gravacao_tentar_novamente">Tentar novamente</string>
+    <string name="gravacao_erro_iniciar">Não foi possível iniciar a gravação.</string>
+    <string name="gravacao_erro_parar">Gravação muito curta ou falhou ao salvar. Tente de novo.</string>
+
+    <!-- Interpretação com a IA (Gemini) -->
+    <string name="gravacao_interpretar">Interpretar com IA</string>
+    <string name="gravacao_interpretando">Entendendo seu lembrete…</string>
+    <string name="gravacao_confirmar_titulo">Confirme seu lembrete</string>
+    <string name="gravacao_confirmar_salvar">Salvar lembrete</string>
+    <string name="gravacao_salvo">Lembrete salvo! Ele já aparece na aba Lembretes.</string>
+    <string name="gravacao_erro_salvar">Não foi possível salvar o lembrete.</string>
+    <string name="gravacao_erro_chave_ausente">A chave da API do Gemini não está configurada. Adicione GEMINI_API_KEY no local.properties e rode o app de novo.</string>
+    <string name="gravacao_erro_chave_invalida">A chave da API do Gemini foi recusada. Confira o valor no local.properties.</string>
+    <string name="gravacao_erro_sem_conexao">Sem conexão ou tempo esgotado. Verifique a internet e tente de novo.</string>
+    <string name="gravacao_erro_servico">O serviço de IA falhou. Tente de novo em instantes.</string>
+    <string name="gravacao_erro_resposta">Não consegui entender o lembrete. Fale a data e a hora com clareza e tente de novo.</string>
+    <string name="gravacao_erro_inesperado">Algo inesperado aconteceu. Tente de novo.</string>
 </resources>
