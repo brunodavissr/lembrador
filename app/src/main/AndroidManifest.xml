@@ -22,6 +22,9 @@
     <!-- Permite que o app seja avisado quando o aparelho termina de ligar, para reagendar os alarmes. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Vibração do alarme, que repete até o usuário dispensar. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:name=".LembradorApplication"
         android:allowBackup="false"
@@ -41,10 +44,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Tela do alarme. Aparece por cima da tela bloqueada e acende o aparelho, como um despertador. -->
+        <!-- Tela do alarme. Aparece por cima da tela bloqueada e acende o aparelho, como um despertador.
+             Orientação fixa: girar o aparelho recriaria a tela e reiniciaria o som. -->
         <activity
             android:name=".alarm.AlarmeActivity"
             android:exported="false"
+            android:screenOrientation="portrait"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/Theme.Lembrador" />

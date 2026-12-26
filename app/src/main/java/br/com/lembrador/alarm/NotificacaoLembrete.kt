@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -22,18 +20,25 @@ import br.com.lembrador.R
  */
 object NotificacaoLembrete {
 
-    private const val ID_CANAL = "alarmes_de_lembretes"
+    /**
+     * Canal sem som nem vibração: o toque fica por conta da [AlarmeActivity], que repete até o usuário
+     * dispensar. Se o canal tivesse som, o alarme tocaria duas vezes ao mesmo tempo.
+     *
+     * O id mudou da versão anterior de propósito. O Android guarda as configurações do canal no aparelho
+     * e não as atualiza quando o código muda, então um canal novo é a forma de trocar o comportamento.
+     */
+    private const val ID_CANAL = "alarmes_de_lembretes_v2"
+
+    /** Id do canal criado na Fase 4, com som. É apagado para o usuário não ouvir o alarme duas vezes. */
+    private const val ID_CANAL_ANTIGO = "alarmes_de_lembretes"
 
     /**
-     * Cria o canal com importância alta, que faz a notificação aparecer por cima de tudo, e som de alarme.
+     * Cria o canal com importância alta, que faz a notificação aparecer por cima de tudo.
      * Chamado uma vez na inicialização do app. Chamar de novo não causa problema.
      */
     fun criarCanal(context: Context) {
-        val somDeAlarme = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-        val atributosDoSom = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        val gerenciador = context.getSystemService(NotificationManager::class.java)
+        gerenciador.deleteNotificationChannel(ID_CANAL_ANTIGO)
 
         val canal = NotificationChannel(
             ID_CANAL,
@@ -41,11 +46,11 @@ object NotificacaoLembrete {
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = context.getString(R.string.canal_alarmes_descricao)
-            enableVibration(true)
-            setSound(somDeAlarme, atributosDoSom)
+            setSound(null, null)
+            enableVibration(false)
         }
 
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(canal)
+        gerenciador.createNotificationChannel(canal)
     }
 
     /**
