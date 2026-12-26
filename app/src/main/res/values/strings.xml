@@ -64,4 +64,6 @@
     <string name="aviso_sem_permissao_alarme">Lembrete salvo, mas o alarme não foi agendado. Permita alarmes e lembretes para o app.</string>
     <string name="aviso_horario_ja_passou">Lembrete salvo, mas o horário já passou, então o alarme não foi agendado.</string>
     <string name="aviso_permitir">Permitir</string>
+    <string name="aviso_tela_cheia">Para o alarme abrir a tela de toque, ative “Usar tela cheia” para o Lembrador. Sem isso, o lembrete aparece só como notificação e não toca.</string>
+    <string name="aviso_tela_cheia_acao">Configurar</string>
 </resources>
