@@ -3,7 +3,7 @@
 build/
 !gradle/wrapper/gradle-wrapper.jar
 
-# Arquivos locais da máquina (NUNCA versionar: contém caminho do SDK e a chave da API)
+# Arquivos locais da máquina (NUNCA versionar: contém o caminho do SDK)
 local.properties
 
 # Chaves de assinatura do app

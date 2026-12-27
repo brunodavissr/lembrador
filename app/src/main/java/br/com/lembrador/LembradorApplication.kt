@@ -7,9 +7,11 @@ import br.com.lembrador.alarm.AlarmManagerAgendador
 import br.com.lembrador.alarm.NotificacaoLembrete
 import br.com.lembrador.audio.AndroidAudioRecorder
 import br.com.lembrador.audio.AudioRecorder
+import br.com.lembrador.data.ConfiguracoesRepositoryImpl
 import br.com.lembrador.data.LembreteRepositoryImpl
 import br.com.lembrador.data.local.LembradorDatabase
 import br.com.lembrador.domain.AgendadorDeAlarme
+import br.com.lembrador.domain.ConfiguracoesRepository
 import br.com.lembrador.domain.InterpretadorDeAudio
 import br.com.lembrador.domain.LembreteRepository
 import io.ktor.client.HttpClient
@@ -42,18 +44,23 @@ class LembradorApplication : Application() {
         AndroidAudioRecorder(this)
     }
 
+    /** Configurações escolhidas pelo usuário: tema e chave da API do Gemini. */
+    val configuracoesRepositorio: ConfiguracoesRepository by lazy {
+        ConfiguracoesRepositoryImpl(this)
+    }
+
     /** Cliente HTTP compartilhado. Criar um cliente é caro, então guardamos uma única instância. */
     private val clienteGemini: HttpClient by lazy {
         criarClienteGemini()
     }
 
     /**
-     * Interpretador que usa o Gemini. A chave vem do `local.properties` via `BuildConfig`
-     * e nunca aparece no código-fonte.
+     * Interpretador que usa o Gemini. A chave é lida na hora de cada interpretação, então
+     * cadastrá-la na aba Configurações já vale para o próximo lembrete, sem reiniciar o app.
      */
     val interpretadorDeAudio: InterpretadorDeAudio by lazy {
         GeminiInterpretadorDeAudio(
-            apiKey = BuildConfig.GEMINI_API_KEY,
+            obterChaveApi = { configuracoesRepositorio.chaveApiAtual() },
             httpClient = clienteGemini,
         )
     }

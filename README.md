@@ -25,16 +25,9 @@ e o app agenda um despertador real que toca até com a tela bloqueada.
 
 1. Clone o repositório e abra a pasta no Android Studio. Aguarde o *Gradle Sync* terminar.
 2. Crie uma chave de API gratuita no [Google AI Studio](https://aistudio.google.com/apikey).
-3. No arquivo `local.properties` da raiz do projeto (o Android Studio o cria com a linha `sdk.dir`),
-   adicione a sua chave:
-
-   ```properties
-   GEMINI_API_KEY=cole_sua_chave_aqui
-   ```
-
-   Há um modelo em [`local.properties.example`](local.properties.example).
-   O `local.properties` está no `.gitignore`: **a chave nunca é enviada ao GitHub**.
-4. Execute o app (botão ▶) em um emulador ou aparelho.
+3. Execute o app (botão ▶) em um emulador ou aparelho.
+4. Abra a aba **Configurações**, cole a chave no campo **Chave da API do Gemini** e toque em
+   **Salvar chave**. A chave fica guardada somente no aparelho, fora do código e do Git.
 
 ## Estrutura de pastas
 
@@ -51,15 +44,16 @@ app/src/main/java/br/com/lembrador/
 
 ## Aviso de segurança
 
-A chave da API fica embutida no APK via `BuildConfig`. Isso é adequado para estudo e uso pessoal,
-mas qualquer pessoa com acesso ao APK pode extraí-la. Para distribuir publicamente, use um servidor
+A chave da API é digitada na aba Configurações e fica no armazenamento privado do app
+(`SharedPreferences`), sem ser embutida no código-fonte nem versionada. Ela não é criptografada;
+para uso em produção, considere `EncryptedSharedPreferences`/Android Keystore ou um servidor
 intermediário que guarde a chave.
 
 ## Plano de desenvolvimento
 
 | Fase | Objetivo |
 |---|---|
-| 0 | Fundação: projeto Gradle, tema, navegação, `BuildConfig` com a chave |
+| 0 | Fundação: projeto Gradle, tema, navegação e configurações |
 | 1 | Persistência com Room e lista de lembretes |
 | 2 | Gravação de áudio |
 | 3 | Integração com o Gemini |

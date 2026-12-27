@@ -20,5 +20,6 @@ enum class Destino(
     @DrawableRes val icone: Int
 ) {
     HOME(rota = "home", rotulo = R.string.aba_gravar, icone = R.drawable.ic_mic),
-    LISTA(rota = "lista", rotulo = R.string.aba_lembretes, icone = R.drawable.ic_lista)
+    LISTA(rota = "lista", rotulo = R.string.aba_lembretes, icone = R.drawable.ic_lista),
+    CONFIGURACOES(rota = "configuracoes", rotulo = R.string.aba_configuracoes, icone = R.drawable.ic_settings)
 }

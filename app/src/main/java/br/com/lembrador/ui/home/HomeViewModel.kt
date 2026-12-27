@@ -28,23 +28,20 @@ import kotlinx.coroutines.withContext
  * Estados possíveis da tela de gravação e interpretação.
  *
  * Usar `sealed interface` garante que a tela trate todos os cenários no `when`.
- * O fluxo feliz é: Idle → Recording → Recorded → Interpreting → Interpreted → Saved.
+ * O fluxo feliz é: Idle → Recording → Interpreting → Interpreted → Saved.
  */
 sealed interface RecordingUiState {
-    /** Aguardando o usuário tocar para gravar. */
+    /** Aguardando o usuário segurar o botão para gravar. */
     data object Idle : RecordingUiState
 
     /** Gravando áudio no momento, com o contador de segundos decorridos. */
     data class Recording(val elapsedSeconds: Int) : RecordingUiState
 
-    /** Gravação concluída. O usuário decide se quer interpretar o áudio. */
-    data class Recorded(val durationSeconds: Int) : RecordingUiState
-
-    /** O Gemini está analisando o áudio. */
+    /** O Gemini está analisando o áudio assim que o botão foi solto. */
     data object Interpreting : RecordingUiState
 
     /**
-     * Lembrete interpretado. O usuário confirma antes de salvar.
+     * Lembrete interpretado. O usuário confirma antes de salvar ou cancela.
      * [salvando] evita que dois toques rápidos no botão salvem o lembrete duas vezes.
      */
     data class Interpreted(
@@ -79,7 +76,8 @@ sealed interface RecordingError {
 }
 
 /**
- * ViewModel da tela de gravação: grava, interpreta com a IA e salva depois da confirmação.
+ * ViewModel da tela de gravação: grava enquanto o botão está pressionado, interpreta com a IA
+ * ao soltar e salva depois da confirmação.
  *
  * Ele não recebe `Context` de Activity. Depende só de interfaces ([AudioRecorder],
  * [InterpretadorDeAudio], [LembreteRepository]), o que permite testar tudo com versões falsas.
@@ -102,6 +100,7 @@ class HomeViewModel(
     private var elapsedSeconds: Int = 0
     private var iniciandoGravacao: Boolean = false
     private var parandoGravacao: Boolean = false
+    private var manterGravacao: Boolean = false
     private var interpretacaoJob: Job? = null
     private var salvamentoJob: Job? = null
     private var limpezaJob: Job? = null
@@ -111,6 +110,7 @@ class HomeViewModel(
     fun startRecording() {
         if (_uiState.value is RecordingUiState.Recording || iniciandoGravacao) return
         iniciandoGravacao = true
+        manterGravacao = true
 
         viewModelScope.launch {
             try {
@@ -119,6 +119,15 @@ class HomeViewModel(
                 withContext(ioDispatcher) {
                     audioRecorder.start(arquivoAudio)
                 }
+
+                // Se o usuário soltou o botão antes de o microfone abrir, cancela a gravação.
+                if (!manterGravacao) {
+                    liberarGravador()
+                    apagarAudio()
+                    _uiState.value = RecordingUiState.Idle
+                    return@launch
+                }
+
                 elapsedSeconds = 0
                 _uiState.value = RecordingUiState.Recording(elapsedSeconds = 0)
                 startTimer()
@@ -133,23 +142,28 @@ class HomeViewModel(
         }
     }
 
-    /** Para a gravação, libera o microfone e avança para o estado [RecordingUiState.Recorded]. */
+    /**
+     * Solta o botão: para a gravação, libera o microfone e já envia o áudio para a IA.
+     * Não existe etapa manual de "interpretar" entre parar e analisar.
+     */
     fun stopRecording() {
+        manterGravacao = false
         if (_uiState.value !is RecordingUiState.Recording || parandoGravacao) return
         parandoGravacao = true
 
         stopTimer()
-        val duration = elapsedSeconds
 
-        viewModelScope.launch {
+        interpretacaoJob?.cancel()
+        interpretacaoJob = viewModelScope.launch {
             try {
                 val savedFile = withContext(ioDispatcher) {
                     audioRecorder.stop()
                 }
-                if (savedFile != null) {
-                    _uiState.value = RecordingUiState.Recorded(durationSeconds = duration)
-                } else {
+                if (savedFile == null) {
                     _uiState.value = RecordingUiState.Idle
+                } else {
+                    _uiState.value = RecordingUiState.Interpreting
+                    interpretarArquivo()
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -162,34 +176,35 @@ class HomeViewModel(
     }
 
     /**
-     * Envia o áudio para a IA. Pode ser chamado de [RecordingUiState.Recorded] ou de
-     * [RecordingUiState.InterpretationFailed], para tentar de novo com o mesmo áudio.
+     * Tenta interpretar de novo o mesmo áudio depois de uma falha.
+     * A gravação só é apagada quando a interpretação dá certo.
      */
     fun interpretarGravacao() {
-        val estadoAtual = _uiState.value
-        val podeInterpretar = estadoAtual is RecordingUiState.Recorded ||
-            estadoAtual is RecordingUiState.InterpretationFailed
-        if (!podeInterpretar) return
+        if (_uiState.value !is RecordingUiState.InterpretationFailed) return
 
         _uiState.value = RecordingUiState.Interpreting
 
         interpretacaoJob?.cancel()
         interpretacaoJob = viewModelScope.launch {
-            try {
-                when (val resultado = interpretador.interpretar(arquivoAudio, agora())) {
-                    is ResultadoInterpretacao.Sucesso -> {
-                        apagarAudio()
-                        _uiState.value = RecordingUiState.Interpreted(resultado.lembrete)
-                    }
-                    is ResultadoInterpretacao.Falha -> {
-                        _uiState.value = RecordingUiState.InterpretationFailed(resultado.motivo)
-                    }
+            interpretarArquivo()
+        }
+    }
+
+    private suspend fun interpretarArquivo() {
+        try {
+            when (val resultado = interpretador.interpretar(arquivoAudio, agora())) {
+                is ResultadoInterpretacao.Sucesso -> {
+                    apagarAudio()
+                    _uiState.value = RecordingUiState.Interpreted(resultado.lembrete)
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                _uiState.value = RecordingUiState.InterpretationFailed(MotivoFalhaInterpretacao.ErroInesperado)
+                is ResultadoInterpretacao.Falha -> {
+                    _uiState.value = RecordingUiState.InterpretationFailed(resultado.motivo)
+                }
             }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            _uiState.value = RecordingUiState.InterpretationFailed(MotivoFalhaInterpretacao.ErroInesperado)
         }
     }
 
@@ -238,6 +253,7 @@ class HomeViewModel(
 
     /** Volta para o estado inicial para permitir uma nova gravação. */
     fun reset() {
+        manterGravacao = false
         val estavaGravando = _uiState.value is RecordingUiState.Recording
         stopTimer()
         interpretacaoJob?.cancel()
@@ -265,6 +281,7 @@ class HomeViewModel(
     /** Garante que o microfone seja liberado se o ViewModel for destruído no meio de uma gravação. */
     override fun onCleared() {
         super.onCleared()
+        manterGravacao = false
         stopTimer()
         audioRecorder.release()
     }

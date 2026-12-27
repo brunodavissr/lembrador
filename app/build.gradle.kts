@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -11,17 +9,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// --- Leitura da chave da API a partir do local.properties (arquivo NÃO versionado) ---
-// Se o arquivo ou a chave não existirem, usamos string vazia como valor padrão (fallback),
-// e o app mostrará uma mensagem clara em vez de quebrar o build.
-val propriedadesLocais = Properties().apply {
-    val arquivo = rootProject.file("local.properties")
-    if (arquivo.exists()) {
-        arquivo.inputStream().use { load(it) }
-    }
-}
-val chaveGemini: String = propriedadesLocais.getProperty("GEMINI_API_KEY", "").trim()
-
 android {
     namespace = "br.com.lembrador"
     compileSdk = 35
@@ -32,10 +19,6 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-
-        // Gera a constante BuildConfig.GEMINI_API_KEY, acessível no código Kotlin.
-        // As aspas escapadas fazem o valor virar um String válido no código gerado.
-        buildConfigField("String", "GEMINI_API_KEY", "\"$chaveGemini\"")
     }
 
     buildTypes {
@@ -60,7 +43,6 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true
     }
 }
 

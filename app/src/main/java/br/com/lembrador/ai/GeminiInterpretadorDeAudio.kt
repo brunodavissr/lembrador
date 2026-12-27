@@ -31,16 +31,17 @@ import kotlinx.serialization.json.Json
  * Fluxo: lê o arquivo, converte para base64, envia junto com o prompt e lê o JSON de volta.
  * Cada tipo de erro vira um [MotivoFalhaInterpretacao] diferente, para a tela explicar o problema.
  *
- * @param apiKey chave da API vinda do `BuildConfig`. Vazia significa que o app não foi configurado.
+ * @param obterChaveApi lê a chave salva nas configurações do aparelho. Vazia significa que o app ainda não foi configurado.
  */
 class GeminiInterpretadorDeAudio(
-    private val apiKey: String,
+    private val obterChaveApi: () -> String,
     private val httpClient: HttpClient,
     private val json: Json = jsonGemini,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : InterpretadorDeAudio {
 
     override suspend fun interpretar(audio: File, agora: LocalDateTime): ResultadoInterpretacao {
+        val apiKey = obterChaveApi().trim()
         if (apiKey.isBlank()) {
             return ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.ChaveAusente)
         }

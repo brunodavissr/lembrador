@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +40,11 @@ class CalendarioTest {
     fun `formata data e hora no padrao brasileiro`() {
         assertEquals("09/12/2026", FormatoLembrete.data(LocalDate.of(2026, 12, 9)))
         assertEquals("08:05", FormatoLembrete.hora(LocalTime.of(8, 5)))
+    }
+
+    @Test
+    fun `formata mes e ano em portugues para o calendario`() {
+        assertEquals("Dezembro de 2026", FormatoLembrete.mes(YearMonth.of(2026, 12)))
     }
 
     @Test

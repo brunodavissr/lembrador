@@ -61,7 +61,11 @@ class GeminiInterpretadorDeAudioTest {
         val cliente = HttpClient(servidorFalso) {
             install(ContentNegotiation) { json(jsonGemini) }
         }
-        return GeminiInterpretadorDeAudio(apiKey = apiKey, httpClient = cliente, json = jsonGemini)
+        return GeminiInterpretadorDeAudio(
+            obterChaveApi = { apiKey },
+            httpClient = cliente,
+            json = jsonGemini,
+        )
     }
 
     /** Monta a resposta exatamente como o Gemini a devolve, com o JSON do lembrete dentro do texto. */
@@ -194,7 +198,7 @@ class GeminiInterpretadorDeAudioTest {
             install(ContentNegotiation) { json(jsonGemini) }
         }
         val interpretador = GeminiInterpretadorDeAudio(
-            apiKey = "chave-de-teste",
+            obterChaveApi = { "chave-de-teste" },
             httpClient = cliente,
             json = jsonGemini,
         )

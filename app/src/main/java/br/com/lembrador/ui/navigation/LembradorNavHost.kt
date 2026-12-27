@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import br.com.lembrador.ui.configuracoes.ConfiguracoesRoute
 import br.com.lembrador.ui.home.HomeRoute
 import br.com.lembrador.ui.lista.ListaLembretesRoute
 
@@ -27,6 +28,9 @@ fun LembradorNavHost(
         }
         composable(route = Destino.LISTA.rota) {
             ListaLembretesRoute()
+        }
+        composable(route = Destino.CONFIGURACOES.rota) {
+            ConfiguracoesRoute()
         }
     }
 }
