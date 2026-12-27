@@ -43,8 +43,14 @@ sealed interface RecordingUiState {
     /** O Gemini está analisando o áudio. */
     data object Interpreting : RecordingUiState
 
-    /** Lembrete interpretado. O usuário confirma antes de salvar. */
-    data class Interpreted(val lembrete: Lembrete) : RecordingUiState
+    /**
+     * Lembrete interpretado. O usuário confirma antes de salvar.
+     * [salvando] evita que dois toques rápidos no botão salvem o lembrete duas vezes.
+     */
+    data class Interpreted(
+        val lembrete: Lembrete,
+        val salvando: Boolean = false,
+    ) : RecordingUiState
 
     /** A interpretação falhou. O áudio continua disponível para tentar de novo. */
     data class InterpretationFailed(val motivo: MotivoFalhaInterpretacao) : RecordingUiState
@@ -94,13 +100,22 @@ class HomeViewModel(
 
     private var timerJob: Job? = null
     private var elapsedSeconds: Int = 0
+    private var iniciandoGravacao: Boolean = false
+    private var parandoGravacao: Boolean = false
+    private var interpretacaoJob: Job? = null
+    private var salvamentoJob: Job? = null
+    private var limpezaJob: Job? = null
+    private var jobReagendamento: Job? = null
 
     /** Inicia a gravação em uma thread de I/O e liga o cronômetro na tela. */
     fun startRecording() {
-        if (_uiState.value is RecordingUiState.Recording) return
+        if (_uiState.value is RecordingUiState.Recording || iniciandoGravacao) return
+        iniciandoGravacao = true
 
         viewModelScope.launch {
             try {
+                // Espera qualquer limpeza do áudio anterior terminar antes de gravar por cima.
+                limpezaJob?.join()
                 withContext(ioDispatcher) {
                     audioRecorder.start(arquivoAudio)
                 }
@@ -110,14 +125,18 @@ class HomeViewModel(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
+                liberarGravador()
                 _uiState.value = RecordingUiState.Error(RecordingError.StartFailed)
+            } finally {
+                iniciandoGravacao = false
             }
         }
     }
 
     /** Para a gravação, libera o microfone e avança para o estado [RecordingUiState.Recorded]. */
     fun stopRecording() {
-        if (_uiState.value !is RecordingUiState.Recording) return
+        if (_uiState.value !is RecordingUiState.Recording || parandoGravacao) return
+        parandoGravacao = true
 
         stopTimer()
         val duration = elapsedSeconds
@@ -136,6 +155,8 @@ class HomeViewModel(
                 throw cancellation
             } catch (_: Exception) {
                 _uiState.value = RecordingUiState.Error(RecordingError.StopFailed)
+            } finally {
+                parandoGravacao = false
             }
         }
     }
@@ -152,7 +173,8 @@ class HomeViewModel(
 
         _uiState.value = RecordingUiState.Interpreting
 
-        viewModelScope.launch {
+        interpretacaoJob?.cancel()
+        interpretacaoJob = viewModelScope.launch {
             try {
                 when (val resultado = interpretador.interpretar(arquivoAudio, agora())) {
                     is ResultadoInterpretacao.Sucesso -> {
@@ -174,9 +196,13 @@ class HomeViewModel(
     /** O usuário confirmou o lembrete interpretado: salva no banco. */
     fun confirmarLembrete() {
         val estadoAtual = _uiState.value as? RecordingUiState.Interpreted ?: return
-        val lembrete = estadoAtual.lembrete
+        if (estadoAtual.salvando) return
 
-        viewModelScope.launch {
+        val lembrete = estadoAtual.lembrete
+        // Marca "salvando" antes de iniciar a coroutine, para ignorar um segundo toque rápido.
+        _uiState.value = estadoAtual.copy(salvando = true)
+
+        salvamentoJob = viewModelScope.launch {
             try {
                 val resultadoAlarme = repositorio.salvar(lembrete)
                 _uiState.value = RecordingUiState.Saved(lembrete, resultadoAlarme)
@@ -188,6 +214,23 @@ class HomeViewModel(
         }
     }
 
+    /**
+     * Reagenda os lembretes futuros ao voltar para o app. Se o usuário acabou de permitir
+     * alarmes exatos nas configurações, os lembretes salvos antes passam a ser agendados.
+     */
+    fun reagendarAlarmesPendentes() {
+        if (jobReagendamento?.isActive == true) return
+        jobReagendamento = viewModelScope.launch {
+            try {
+                repositorio.reagendarFuturos()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // Reagendar é uma tentativa de fundo; a lista de lembretes continua funcionando.
+            }
+        }
+    }
+
     /** Chamado pela UI quando o usuário nega a permissão `RECORD_AUDIO`. */
     fun onPermissionDenied() {
         _uiState.value = RecordingUiState.PermissionDenied
@@ -195,8 +238,28 @@ class HomeViewModel(
 
     /** Volta para o estado inicial para permitir uma nova gravação. */
     fun reset() {
+        val estavaGravando = _uiState.value is RecordingUiState.Recording
         stopTimer()
+        interpretacaoJob?.cancel()
+        interpretacaoJob = null
+        salvamentoJob?.cancel()
+        salvamentoJob = null
         _uiState.value = RecordingUiState.Idle
+
+        // Libera o microfone e apaga o áudio antigo: ele contém a voz do usuário e já não serve.
+        limpezaJob?.cancel()
+        limpezaJob = viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) {
+                    if (estavaGravando) audioRecorder.release()
+                    arquivoAudio.delete()
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // Limpeza é best-effort; não pode impedir uma nova gravação.
+            }
+        }
     }
 
     /** Garante que o microfone seja liberado se o ViewModel for destruído no meio de uma gravação. */
@@ -206,10 +269,27 @@ class HomeViewModel(
         audioRecorder.release()
     }
 
+    /** Tenta liberar o microfone sem deixar um segundo erro esconder o erro original. */
+    private suspend fun liberarGravador() {
+        try {
+            withContext(ioDispatcher) {
+                audioRecorder.release()
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // O erro de início já será mostrado ao usuário.
+        }
+    }
+
     /** Apaga o áudio depois de interpretado: ele contém a voz do usuário e não precisa ficar guardado. */
     private suspend fun apagarAudio() {
         withContext(ioDispatcher) {
-            arquivoAudio.delete()
+            try {
+                arquivoAudio.delete()
+            } catch (_: SecurityException) {
+                // Se não for possível apagar, o lembrete interpretado ainda deve ser mostrado.
+            }
         }
     }
 

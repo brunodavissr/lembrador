@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import br.com.lembrador.system.abrirTelaDeConfiguracao
 
 /**
  * Diz se o app pode abrir a tela cheia do alarme.
@@ -26,7 +27,6 @@ fun Context.abrirConfiguracoesTelaCheia() {
 
     val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
         data = Uri.parse("package:$packageName")
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    startActivity(intent)
+    abrirTelaDeConfiguracao(intent)
 }

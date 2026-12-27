@@ -36,7 +36,11 @@ class AlarmeActivity : ComponentActivity() {
                     hora = hora,
                     onDispensar = {
                         // Remove a notificação que ficou na barra de status e fecha a tela.
-                        NotificationManagerCompat.from(this).cancel(id.toInt())
+                        try {
+                            NotificationManagerCompat.from(this).cancel(id.toInt())
+                        } catch (_: RuntimeException) {
+                            // Se a notificação já sumiu, ainda assim fechamos a tela e paramos o som.
+                        }
                         finish()
                     },
                 )

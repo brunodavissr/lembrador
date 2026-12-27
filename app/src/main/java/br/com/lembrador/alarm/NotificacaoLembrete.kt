@@ -7,10 +7,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import br.com.lembrador.R
+import br.com.lembrador.system.abrirTelaDeConfiguracao
 
 /**
  * Notificação que avisa o lembrete quando o alarme dispara.
@@ -54,6 +57,26 @@ object NotificacaoLembrete {
     }
 
     /**
+     * Diz se o alarme consegue mostrar a notificação: a permissão precisa estar concedida,
+     * as notificações do app precisam estar ligadas e o canal de alarmes não pode estar bloqueado.
+     * Sem isso o Android descartaria a notificação e o usuário não saberia do lembrete.
+     */
+    fun notificacoesPermitidas(context: Context): Boolean {
+        val permissaoConcedida = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        if (!permissaoConcedida) return false
+
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+
+        val canal = context.getSystemService(NotificationManager::class.java)
+            .getNotificationChannel(ID_CANAL)
+        return canal == null || canal.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    /**
      * Mostra a notificação do lembrete. Se o usuário não permitiu notificações, não mostra nada,
      * porque o Android bloquearia de qualquer forma.
      *
@@ -61,11 +84,7 @@ object NotificacaoLembrete {
      * como um despertador de verdade.
      */
     fun mostrar(context: Context, id: Long, titulo: String, hora: String) {
-        val permissaoConcedida = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!permissaoConcedida) return
+        if (!notificacoesPermitidas(context)) return
 
         val intentDaTela = PendingIntent.getActivity(
             context,
@@ -89,8 +108,20 @@ object NotificacaoLembrete {
             .setAutoCancel(true)
             .build()
 
-        // A checagem de permissão acima cobre o `notify`, mas o lint não reconhece essa ligação.
-        @Suppress("MissingPermission")
-        NotificationManagerCompat.from(context).notify(id.toInt(), notificacao)
+        try {
+            // A checagem de permissão acima cobre o `notify`, mas o lint não reconhece essa ligação.
+            @Suppress("MissingPermission")
+            NotificationManagerCompat.from(context).notify(id.toInt(), notificacao)
+        } catch (_: SecurityException) {
+            // A permissão pode ser revogada no instante do disparo; não deixamos o app travar.
+        }
     }
+}
+
+/** Abre as configurações de notificação do Lembrador, inclusive quando o canal está bloqueado. */
+fun Context.abrirConfiguracoesDeNotificacao() {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+    }
+    abrirTelaDeConfiguracao(intent)
 }

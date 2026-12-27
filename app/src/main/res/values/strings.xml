@@ -13,6 +13,7 @@
     <string name="data_hora_lembrete">%1$s às %2$s</string>
     <string name="excluir">Excluir</string>
     <string name="erro_excluir">Não foi possível excluir o lembrete.</string>
+    <string name="erro_carregar_lembretes">Não foi possível carregar os lembretes.</string>
 
     <!-- Formulário de novo lembrete -->
     <string name="campo_titulo">Título (ex.: Pagar conta de luz)</string>
@@ -21,6 +22,8 @@
     <string name="salvar">Salvar</string>
     <string name="cancelar">Cancelar</string>
     <string name="ok">OK</string>
+    <string name="tentar_novamente">Tentar novamente</string>
+    <string name="abrir_configuracoes">Abrir configurações</string>
     <string name="erro_titulo_vazio">Digite um título para o lembrete.</string>
     <string name="erro_horario_no_passado">Escolha um horário no futuro.</string>
     <string name="erro_falha_ao_salvar">Não foi possível salvar. Tente de novo.</string>
@@ -46,6 +49,7 @@
     <string name="gravacao_interpretando">Entendendo seu lembrete…</string>
     <string name="gravacao_confirmar_titulo">Confirme seu lembrete</string>
     <string name="gravacao_confirmar_salvar">Salvar lembrete</string>
+    <string name="gravacao_salvando">Salvando…</string>
     <string name="gravacao_salvo">Lembrete salvo! Ele já aparece na aba Lembretes.</string>
     <string name="gravacao_erro_salvar">Não foi possível salvar o lembrete.</string>
     <string name="gravacao_erro_chave_ausente">A chave da API do Gemini não está configurada. Adicione GEMINI_API_KEY no local.properties e rode o app de novo.</string>
@@ -63,7 +67,10 @@
     <string name="alarme_dispensar">Dispensar</string>
     <string name="aviso_sem_permissao_alarme">Lembrete salvo, mas o alarme não foi agendado. Permita alarmes e lembretes para o app.</string>
     <string name="aviso_horario_ja_passou">Lembrete salvo, mas o horário já passou, então o alarme não foi agendado.</string>
+    <string name="aviso_falha_agendar_alarme">Lembrete salvo, mas não foi possível agendar o alarme. Tente criar o lembrete de novo ou escolha outro horário.</string>
     <string name="aviso_permitir">Permitir</string>
+    <string name="aviso_sem_notificacao">As notificações do Lembrador estão desativadas. Sem elas, o alarme do lembrete não aparece.</string>
+    <string name="aviso_notificacao_acao">Ativar</string>
     <string name="aviso_tela_cheia">Para o alarme abrir a tela de toque, ative “Usar tela cheia” para o Lembrador. Sem isso, o lembrete aparece só como notificação e não toca.</string>
     <string name="aviso_tela_cheia_acao">Configurar</string>
 </resources>

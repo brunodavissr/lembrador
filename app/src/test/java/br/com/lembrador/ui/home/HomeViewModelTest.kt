@@ -217,6 +217,29 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `dois toques em confirmar salvam o lembrete uma vez so`() = runTest(dispatcher) {
+        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
+        val viewModel = criarViewModel()
+        levarAoEstadoRecorded(viewModel)
+        viewModel.interpretarGravacao()
+        advanceUntilIdle()
+
+        viewModel.confirmarLembrete()
+        assertEquals(
+            RecordingUiState.Interpreted(lembreteDeTeste(), salvando = true),
+            viewModel.uiState.value,
+        )
+        viewModel.confirmarLembrete()
+        advanceUntilIdle()
+
+        assertEquals(1, repositorioFalso.salvos().size)
+        assertEquals(
+            RecordingUiState.Saved(lembreteDeTeste(), ResultadoSalvamento.AlarmeAgendado),
+            viewModel.uiState.value,
+        )
+    }
+
+    @Test
     fun `falha ao salvar mostra erro SaveFailed`() = runTest(dispatcher) {
         interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
         repositorioFalso.falharAoSalvar = true

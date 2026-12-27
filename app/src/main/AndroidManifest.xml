@@ -59,12 +59,17 @@
             android:name=".alarm.AlarmeReceiver"
             android:exported="false" />
 
-        <!-- Reagenda os alarmes depois que o aparelho reinicia. O sistema envia BOOT_COMPLETED para receivers não exportados. -->
+        <!-- Reagenda os alarmes quando o aparelho reinicia ou atualiza o app (o Android apaga os
+             alarmes nesses casos) e quando a hora ou o fuso mudam. O sistema entregará esses
+             eventos mesmo com exported="false". -->
         <receiver
             android:name=".alarm.ReagendarAlarmesReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 

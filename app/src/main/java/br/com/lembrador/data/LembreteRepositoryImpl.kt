@@ -60,9 +60,18 @@ class LembreteRepositoryImpl(
         val lembretes = withContext(Dispatchers.IO) {
             dao.listarTodos().map { entidade -> entidade.toDomain() }
         }
-        lembretes
-            .filter { lembrete -> lembrete.estaNoFuturo(agora()) }
-            .forEach { lembrete -> agendador.agendar(lembrete) }
+        val futuros = lembretes.filter { lembrete -> lembrete.estaNoFuturo(agora()) }
+
+        for (lembrete in futuros) {
+            try {
+                agendador.agendar(lembrete)
+            } catch (_: SecurityException) {
+                // A permissão foi revogada entre a checagem e o agendamento: para por aqui.
+                return
+            } catch (_: RuntimeException) {
+                // Um alarme problemático não pode impedir os outros de serem reagendados.
+            }
+        }
     }
 
     /** Agenda o alarme só quando o horário é futuro e a permissão existe. Senão, explica o motivo. */
@@ -71,8 +80,16 @@ class LembreteRepositoryImpl(
             !lembrete.estaNoFuturo(agora()) -> ResultadoSalvamento.HorarioJaPassou
             !agendador.podeAgendarAlarmesExatos() -> ResultadoSalvamento.SemPermissaoDeAlarme
             else -> {
-                agendador.agendar(lembrete)
-                ResultadoSalvamento.AlarmeAgendado
+                try {
+                    agendador.agendar(lembrete)
+                    ResultadoSalvamento.AlarmeAgendado
+                } catch (_: SecurityException) {
+                    // Pode acontecer se o usuário revogar a permissão enquanto o app está aberto.
+                    ResultadoSalvamento.SemPermissaoDeAlarme
+                } catch (_: RuntimeException) {
+                    // O lembrete já foi salvo; só o alarme falhou, e a tela avisa o usuário.
+                    ResultadoSalvamento.FalhaAoAgendarAlarme
+                }
             }
         }
     }

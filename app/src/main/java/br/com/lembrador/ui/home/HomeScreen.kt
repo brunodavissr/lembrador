@@ -38,7 +38,9 @@ import br.com.lembrador.domain.FormatoLembrete
 import br.com.lembrador.domain.Lembrete
 import br.com.lembrador.domain.MotivoFalhaInterpretacao
 import br.com.lembrador.domain.ResultadoSalvamento
+import br.com.lembrador.system.abrirConfiguracoesDoApp
 import br.com.lembrador.ui.alarme.mensagemDoAlarme
+import br.com.lembrador.ui.componentes.ExecutarAoRetomar
 import br.com.lembrador.ui.tema.Dimensoes
 
 private val RECORD_BUTTON_SIZE = 96.dp
@@ -65,6 +67,8 @@ fun HomeRoute() {
     )
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    ExecutarAoRetomar { viewModel.reagendarAlarmesPendentes() }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -97,6 +101,7 @@ fun HomeRoute() {
         onInterpretar = viewModel::interpretarGravacao,
         onConfirmar = viewModel::confirmarLembrete,
         onAbrirConfiguracaoAlarme = { context.abrirConfiguracoesDeAlarme() },
+        onAbrirConfiguracoes = { context.abrirConfiguracoesDoApp() },
     )
 }
 
@@ -113,6 +118,7 @@ fun HomeScreen(
     onInterpretar: () -> Unit,
     onConfirmar: () -> Unit,
     onAbrirConfiguracaoAlarme: () -> Unit,
+    onAbrirConfiguracoes: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -140,6 +146,7 @@ fun HomeScreen(
 
             is RecordingUiState.Interpreted -> InterpretedContent(
                 lembrete = uiState.lembrete,
+                salvando = uiState.salvando,
                 onConfirmar = onConfirmar,
                 onRecordAgain = onReset,
             )
@@ -158,6 +165,7 @@ fun HomeScreen(
 
             RecordingUiState.PermissionDenied -> PermissionDeniedContent(
                 onTryAgain = onStartRecording,
+                onAbrirConfiguracoes = onAbrirConfiguracoes,
             )
 
             is RecordingUiState.Error -> ErrorContent(
@@ -269,6 +277,7 @@ private fun InterpretingContent() {
 @Composable
 private fun InterpretedContent(
     lembrete: Lembrete,
+    salvando: Boolean,
     onConfirmar: () -> Unit,
     onRecordAgain: () -> Unit,
 ) {
@@ -295,11 +304,15 @@ private fun InterpretedContent(
         textAlign = TextAlign.Center,
     )
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
-    Button(onClick = onConfirmar) {
-        Text(text = stringResource(R.string.gravacao_confirmar_salvar))
+    Button(onClick = onConfirmar, enabled = !salvando) {
+        Text(
+            text = stringResource(
+                if (salvando) R.string.gravacao_salvando else R.string.gravacao_confirmar_salvar,
+            ),
+        )
     }
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
-    OutlinedButton(onClick = onRecordAgain) {
+    OutlinedButton(onClick = onRecordAgain, enabled = !salvando) {
         Text(text = stringResource(R.string.gravacao_gravar_novamente))
     }
 }
@@ -353,7 +366,10 @@ private fun SavedContent(
 }
 
 @Composable
-private fun PermissionDeniedContent(onTryAgain: () -> Unit) {
+private fun PermissionDeniedContent(
+    onTryAgain: () -> Unit,
+    onAbrirConfiguracoes: () -> Unit,
+) {
     Text(
         text = stringResource(R.string.gravacao_permissao_negada_titulo),
         style = MaterialTheme.typography.titleMedium,
@@ -369,6 +385,10 @@ private fun PermissionDeniedContent(onTryAgain: () -> Unit) {
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
     Button(onClick = onTryAgain) {
         Text(text = stringResource(R.string.gravacao_tentar_novamente))
+    }
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
+    OutlinedButton(onClick = onAbrirConfiguracoes) {
+        Text(text = stringResource(R.string.abrir_configuracoes))
     }
 }
 

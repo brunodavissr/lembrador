@@ -4,7 +4,7 @@ Aplicativo Android nativo que cria lembretes a partir da sua voz: você grava um
 ("me lembra de pagar a conta de luz amanhã às 10h"), a IA do Google (Gemini) extrai título, data e hora,
 e o app agenda um despertador real que toca até com a tela bloqueada.
 
-> Projeto de estudo, em desenvolvimento por fases. Status atual: **Fase 5 (tela de toque do alarme)**.
+> Projeto de estudo, em desenvolvimento por fases. Status atual: **Fase 6 (robustez)**.
 
 ## Tecnologias
 
@@ -41,11 +41,12 @@ e o app agenda um despertador real que toca até com a tela bloqueada.
 ```
 app/src/main/java/br/com/lembrador/
 ├── ui/        telas Compose (cada uma com seu ViewModel), navegação, componentes e tema (Material 3)
-├── domain/    (fases seguintes) modelos e interfaces de negócio
-├── data/      (fases seguintes) Room, repositório e cliente do Gemini
-├── audio/     (fases seguintes) gravação de áudio
-├── ai/        (fases seguintes) interpretação do áudio com o Gemini
-└── alarm/     (fases seguintes) AlarmManager, notificações e tela do alarme
+├── domain/    modelos e interfaces de negócio
+├── data/      Room e repositório de lembretes
+├── audio/     gravação de áudio
+├── ai/        cliente e interpretação do áudio com o Gemini
+├── alarm/     AlarmManager, notificações, tela do alarme e reagendamento
+└── system/    abertura segura das telas de configurações do sistema
 ```
 
 ## Aviso de segurança

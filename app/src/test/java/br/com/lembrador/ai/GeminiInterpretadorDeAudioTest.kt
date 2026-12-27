@@ -175,4 +175,32 @@ class GeminiInterpretadorDeAudioTest {
 
         assertEquals(ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.RespostaInvalida), resultado)
     }
+
+    @Test
+    fun `arquivo de audio ausente vira ErroInesperado`() = runTest {
+        val ausente = File(audio.parentFile, "nao-existe-${System.nanoTime()}.aac")
+
+        val resultado = criarInterpretador("").interpretar(ausente, agora)
+
+        assertEquals(ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.ErroInesperado), resultado)
+    }
+
+    @Test
+    fun `excecao inesperada no cliente vira ErroInesperado`() = runTest {
+        val servidorFalso = MockEngine {
+            throw IllegalStateException("falha simulada")
+        }
+        val cliente = HttpClient(servidorFalso) {
+            install(ContentNegotiation) { json(jsonGemini) }
+        }
+        val interpretador = GeminiInterpretadorDeAudio(
+            apiKey = "chave-de-teste",
+            httpClient = cliente,
+            json = jsonGemini,
+        )
+
+        val resultado = interpretador.interpretar(audio, agora)
+
+        assertEquals(ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.ErroInesperado), resultado)
+    }
 }

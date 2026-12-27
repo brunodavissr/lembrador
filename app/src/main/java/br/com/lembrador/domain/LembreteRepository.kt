@@ -15,6 +15,9 @@ sealed interface ResultadoSalvamento {
 
     /** Lembrete salvo, mas o horário já passou. Não faz sentido agendar um alarme para o passado. */
     data object HorarioJaPassou : ResultadoSalvamento
+
+    /** Lembrete salvo, mas o sistema recusou o agendamento do alarme por um erro inesperado. */
+    data object FalhaAoAgendarAlarme : ResultadoSalvamento
 }
 
 /**
