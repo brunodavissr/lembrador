@@ -1,6 +1,7 @@
 package br.com.lembrador.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,6 +32,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.rememberNavController
 import br.com.lembrador.R
+import br.com.lembrador.alarm.NotificacaoLembrete
+import br.com.lembrador.alarm.abrirConfiguracoesDeNotificacao
 import br.com.lembrador.alarm.abrirConfiguracoesTelaCheia
 import br.com.lembrador.alarm.podeUsarTelaCheia
 import br.com.lembrador.ui.componentes.BarraNavegacaoInferior
@@ -50,16 +53,26 @@ fun LembradorApp() {
     val navController = rememberNavController()
     val contexto = LocalContext.current
 
-    PedirPermissaoDeNotificacao()
-    val podeUsarTelaCheia = rememberPodeUsarTelaCheia()
+    val permissoes = rememberPermissoesDoAlarme()
 
     Scaffold(
         bottomBar = { BarraNavegacaoInferior(navController = navController) }
     ) { espacamentoInterno ->
         // espacamentoInterno evita que o conteúdo fique escondido atrás da barra inferior.
         Column(modifier = Modifier.padding(espacamentoInterno)) {
-            if (!podeUsarTelaCheia) {
-                AvisoTelaCheia(onConfigurar = { contexto.abrirConfiguracoesTelaCheia() })
+            if (!permissoes.podeNotificar) {
+                AvisoDePermissao(
+                    texto = stringResource(R.string.aviso_sem_notificacao),
+                    rotuloAcao = stringResource(R.string.aviso_notificacao_acao),
+                    onConfigurar = { contexto.abrirConfiguracoesDeNotificacao() },
+                )
+            }
+            if (!permissoes.podeUsarTelaCheia) {
+                AvisoDePermissao(
+                    texto = stringResource(R.string.aviso_tela_cheia),
+                    rotuloAcao = stringResource(R.string.aviso_tela_cheia_acao),
+                    onConfigurar = { contexto.abrirConfiguracoesTelaCheia() },
+                )
             }
             LembradorNavHost(
                 navController = navController,
@@ -69,64 +82,46 @@ fun LembradorApp() {
     }
 }
 
+/** Permissões que o alarme precisa para aparecer e abrir a tela de toque. */
+private data class PermissoesDoAlarme(
+    val podeNotificar: Boolean,
+    val podeUsarTelaCheia: Boolean,
+)
+
+private fun lerPermissoes(contexto: Context): PermissoesDoAlarme {
+    return PermissoesDoAlarme(
+        podeNotificar = NotificacaoLembrete.notificacoesPermitidas(contexto),
+        podeUsarTelaCheia = podeUsarTelaCheia(contexto),
+    )
+}
+
 /**
- * Diz se a permissão de tela cheia está concedida e atualiza o valor quando o app volta para a frente.
- * Isso é necessário porque o usuário muda a permissão na tela de configurações, fora do app.
- *
- * `LifecycleEventObserver` escuta o ciclo de vida da tela. `ON_RESUME` acontece quando ela volta a aparecer.
+ * Pede permissão de notificações no Android 13+ e acompanha se as permissões continuam ligadas.
+ * O valor é relido quando o app volta para a frente, porque o usuário muda permissões nas
+ * configurações do sistema, fora do app.
  */
 @Composable
-private fun rememberPodeUsarTelaCheia(): Boolean {
+private fun rememberPermissoesDoAlarme(): PermissoesDoAlarme {
     val contexto = LocalContext.current
     val cicloDeVida = LocalLifecycleOwner.current.lifecycle
-    var podeUsar by remember { mutableStateOf(podeUsarTelaCheia(contexto)) }
+    var permissoes by remember { mutableStateOf(lerPermissoes(contexto)) }
+
+    val lancadorPermissao = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        permissoes = lerPermissoes(contexto)
+    }
 
     DisposableEffect(cicloDeVida) {
         val observador = LifecycleEventObserver { _, evento ->
             if (evento == Lifecycle.Event.ON_RESUME) {
-                podeUsar = podeUsarTelaCheia(contexto)
+                permissoes = lerPermissoes(contexto)
             }
         }
         cicloDeVida.addObserver(observador)
         // onDispose remove o observador quando a tela sai da composição, para não vazar memória.
         onDispose { cicloDeVida.removeObserver(observador) }
     }
-
-    return podeUsar
-}
-
-/** Aviso fixo no topo: sem a tela cheia, o alarme toca mas não abre a tela de toque. */
-@Composable
-private fun AvisoTelaCheia(onConfigurar: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(Dimensoes.EspacamentoPadrao),
-    ) {
-        Column(modifier = Modifier.padding(Dimensoes.EspacamentoPadrao)) {
-            Text(
-                text = stringResource(R.string.aviso_tela_cheia),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
-            TextButton(onClick = onConfigurar) {
-                Text(text = stringResource(R.string.aviso_tela_cheia_acao))
-            }
-        }
-    }
-}
-
-/**
- * Pede permissão de notificações assim que o app abre, no Android 13+. Sem ela, o alarme do lembrete
- * toca, mas nenhuma notificação aparece. `rememberLauncherForActivityResult` registra o pedido
- * para o Android devolver a resposta à tela.
- */
-@Composable
-private fun PedirPermissaoDeNotificacao() {
-    val contexto = LocalContext.current
-    val lancadorPermissao = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { _ -> }
 
     // LaunchedEffect com `Unit` roda uma vez, quando a tela aparece pela primeira vez.
     LaunchedEffect(Unit) {
@@ -135,6 +130,33 @@ private fun PedirPermissaoDeNotificacao() {
             PackageManager.PERMISSION_GRANTED
         if (precisaPedir) {
             lancadorPermissao.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    return permissoes
+}
+
+/** Aviso no topo da tela quando falta uma permissão importante para o alarme funcionar. */
+@Composable
+private fun AvisoDePermissao(
+    texto: String,
+    rotuloAcao: String,
+    onConfigurar: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(Dimensoes.EspacamentoPadrao),
+    ) {
+        Column(modifier = Modifier.padding(Dimensoes.EspacamentoPadrao)) {
+            Text(
+                text = texto,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
+            TextButton(onClick = onConfigurar) {
+                Text(text = rotuloAcao)
+            }
         }
     }
 }

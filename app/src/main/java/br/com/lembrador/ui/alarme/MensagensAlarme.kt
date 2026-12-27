@@ -16,5 +16,6 @@ fun mensagemDoAlarme(resultado: ResultadoSalvamento): Int? {
         ResultadoSalvamento.AlarmeAgendado -> null
         ResultadoSalvamento.SemPermissaoDeAlarme -> R.string.aviso_sem_permissao_alarme
         ResultadoSalvamento.HorarioJaPassou -> R.string.aviso_horario_ja_passou
+        ResultadoSalvamento.FalhaAoAgendarAlarme -> R.string.aviso_falha_agendar_alarme
     }
 }

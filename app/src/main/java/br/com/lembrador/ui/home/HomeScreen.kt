@@ -4,16 +4,20 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,13 +25,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,11 +48,13 @@ import br.com.lembrador.domain.FormatoLembrete
 import br.com.lembrador.domain.Lembrete
 import br.com.lembrador.domain.MotivoFalhaInterpretacao
 import br.com.lembrador.domain.ResultadoSalvamento
+import br.com.lembrador.system.abrirConfiguracoesDoApp
 import br.com.lembrador.ui.alarme.mensagemDoAlarme
+import br.com.lembrador.ui.componentes.ExecutarAoRetomar
 import br.com.lembrador.ui.tema.Dimensoes
 
-private val RECORD_BUTTON_SIZE = 96.dp
-private val RECORD_ICON_SIZE = 40.dp
+private const val RECORD_BUTTON_WIDTH_FRACTION = 0.85f
+private const val RECORD_ICON_SIZE_FRACTION = 0.42f
 private const val SECONDS_PER_MINUTE = 60
 
 /**
@@ -66,24 +78,37 @@ fun HomeRoute() {
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    ExecutarAoRetomar { viewModel.reagendarAlarmesPendentes() }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            viewModel.startRecording()
+            // A permissão foi concedida: volta para o estado inicial e o usuário segura o botão de novo.
+            viewModel.reset()
         } else {
             viewModel.onPermissionDenied()
         }
     }
 
-    val handleStartRecording = {
-        val hasPermission = ContextCompat.checkSelfPermission(
+    val temPermissaoDeMicrofone = {
+        ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.RECORD_AUDIO,
         ) == PackageManager.PERMISSION_GRANTED
+    }
 
-        if (hasPermission) {
+    val handleStartRecording = {
+        if (temPermissaoDeMicrofone()) {
             viewModel.startRecording()
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    val handleTryPermissionAgain = {
+        if (temPermissaoDeMicrofone()) {
+            viewModel.reset()
         } else {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -96,7 +121,9 @@ fun HomeRoute() {
         onReset = viewModel::reset,
         onInterpretar = viewModel::interpretarGravacao,
         onConfirmar = viewModel::confirmarLembrete,
+        onTryPermissionAgain = handleTryPermissionAgain,
         onAbrirConfiguracaoAlarme = { context.abrirConfiguracoesDeAlarme() },
+        onAbrirConfiguracoes = { context.abrirConfiguracoesDoApp() },
     )
 }
 
@@ -112,146 +139,133 @@ fun HomeScreen(
     onReset: () -> Unit,
     onInterpretar: () -> Unit,
     onConfirmar: () -> Unit,
+    onTryPermissionAgain: () -> Unit,
     onAbrirConfiguracaoAlarme: () -> Unit,
+    onAbrirConfiguracoes: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(Dimensoes.EspacamentoGrande),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
     ) {
-        when (uiState) {
-            RecordingUiState.Idle -> IdleContent(onStartRecording = onStartRecording)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(Dimensoes.EspacamentoGrande),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            when (uiState) {
+                RecordingUiState.Idle,
+                is RecordingUiState.Recording -> GravacaoContent(
+                    gravando = uiState is RecordingUiState.Recording,
+                    elapsedSeconds = (uiState as? RecordingUiState.Recording)?.elapsedSeconds ?: 0,
+                    onStartRecording = onStartRecording,
+                    onStopRecording = onStopRecording,
+                )
 
-            is RecordingUiState.Recording -> RecordingContent(
-                elapsedSeconds = uiState.elapsedSeconds,
-                onStopRecording = onStopRecording,
-            )
+                RecordingUiState.Interpreting -> InterpretingContent()
 
-            is RecordingUiState.Recorded -> RecordedContent(
-                durationSeconds = uiState.durationSeconds,
-                onInterpretar = onInterpretar,
-                onRecordAgain = onReset,
-            )
+                is RecordingUiState.Interpreted -> InterpretedContent(
+                    lembrete = uiState.lembrete,
+                    salvando = uiState.salvando,
+                    onConfirmar = onConfirmar,
+                    onCancelar = onReset,
+                )
 
-            RecordingUiState.Interpreting -> InterpretingContent()
+                is RecordingUiState.InterpretationFailed -> InterpretationFailedContent(
+                    motivo = uiState.motivo,
+                    onTryAgain = onInterpretar,
+                    onRecordAgain = onReset,
+                )
 
-            is RecordingUiState.Interpreted -> InterpretedContent(
-                lembrete = uiState.lembrete,
-                onConfirmar = onConfirmar,
-                onRecordAgain = onReset,
-            )
+                is RecordingUiState.Saved -> SavedContent(
+                    resultadoAlarme = uiState.resultadoAlarme,
+                    onAbrirConfiguracaoAlarme = onAbrirConfiguracaoAlarme,
+                    onRecordAgain = onReset,
+                )
 
-            is RecordingUiState.InterpretationFailed -> InterpretationFailedContent(
-                motivo = uiState.motivo,
-                onTryAgain = onInterpretar,
-                onRecordAgain = onReset,
-            )
+                RecordingUiState.PermissionDenied -> PermissionDeniedContent(
+                    onTryAgain = onTryPermissionAgain,
+                    onAbrirConfiguracoes = onAbrirConfiguracoes,
+                )
 
-            is RecordingUiState.Saved -> SavedContent(
-                resultadoAlarme = uiState.resultadoAlarme,
-                onAbrirConfiguracaoAlarme = onAbrirConfiguracaoAlarme,
-                onRecordAgain = onReset,
-            )
-
-            RecordingUiState.PermissionDenied -> PermissionDeniedContent(
-                onTryAgain = onStartRecording,
-            )
-
-            is RecordingUiState.Error -> ErrorContent(
-                reason = uiState.reason,
-                onTryAgain = onReset,
-            )
+                is RecordingUiState.Error -> ErrorContent(
+                    reason = uiState.reason,
+                    onTryAgain = onReset,
+                )
+            }
         }
     }
 }
 
+/**
+ * Botão grande vermelho que grava enquanto está pressionado.
+ *
+ * Mantemos o mesmo botão na tela durante `Idle` e `Recording` para que o gesto de segurar
+ * não seja cancelado quando o estado muda. `rememberUpdatedState` garante que o gesto use
+ * sempre os callbacks mais recentes sem reiniciar o `pointerInput`.
+ */
 @Composable
-private fun IdleContent(onStartRecording: () -> Unit) {
-    Text(
-        text = stringResource(R.string.gravacao_instrucao),
-        style = MaterialTheme.typography.titleMedium,
-        textAlign = TextAlign.Center,
-    )
-    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
-    Button(
-        onClick = onStartRecording,
-        shape = CircleShape,
-        modifier = Modifier.size(RECORD_BUTTON_SIZE),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_mic),
-            contentDescription = stringResource(R.string.gravacao_iniciar),
-            modifier = Modifier.size(RECORD_ICON_SIZE),
-        )
-    }
-    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPadrao))
-    Text(
-        text = stringResource(R.string.gravacao_exemplo),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-    )
-}
-
-@Composable
-private fun RecordingContent(
+private fun GravacaoContent(
+    gravando: Boolean,
     elapsedSeconds: Int,
+    onStartRecording: () -> Unit,
     onStopRecording: () -> Unit,
 ) {
     Text(
-        text = stringResource(R.string.gravacao_em_andamento),
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.error,
-    )
-    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
-    Text(
-        text = formatDuration(elapsedSeconds),
-        style = MaterialTheme.typography.displaySmall,
-    )
-    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
-    Button(
-        onClick = onStopRecording,
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.error,
-            contentColor = MaterialTheme.colorScheme.onError,
-        ),
-        modifier = Modifier.size(RECORD_BUTTON_SIZE),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_stop),
-            contentDescription = stringResource(R.string.gravacao_parar),
-            modifier = Modifier.size(RECORD_ICON_SIZE),
-        )
-    }
-}
-
-@Composable
-private fun RecordedContent(
-    durationSeconds: Int,
-    onInterpretar: () -> Unit,
-    onRecordAgain: () -> Unit,
-) {
-    Text(
-        text = stringResource(R.string.gravacao_concluida),
-        style = MaterialTheme.typography.titleLarge,
+        text = if (gravando) {
+            stringResource(R.string.gravacao_em_andamento)
+        } else {
+            stringResource(R.string.gravacao_instrucao)
+        },
+        style = MaterialTheme.typography.titleMedium,
+        color = if (gravando) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
     )
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
     Text(
-        text = stringResource(R.string.gravacao_duracao, formatDuration(durationSeconds)),
-        style = MaterialTheme.typography.bodyLarge,
+        text = if (gravando) formatDuration(elapsedSeconds) else "",
+        style = MaterialTheme.typography.displaySmall,
     )
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
-    Button(onClick = onInterpretar) {
-        Text(text = stringResource(R.string.gravacao_interpretar))
-    }
-    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
-    OutlinedButton(onClick = onRecordAgain) {
-        Text(text = stringResource(R.string.gravacao_gravar_novamente))
+
+    val iniciarAtualizado by rememberUpdatedState(onStartRecording)
+    val finalizarAtualizado by rememberUpdatedState(onStopRecording)
+    val descricao = stringResource(
+        if (gravando) R.string.gravacao_em_andamento else R.string.gravacao_iniciar,
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(RECORD_BUTTON_WIDTH_FRACTION)
+            .aspectRatio(1f)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.error)
+            .semantics {
+                role = Role.Button
+                contentDescription = descricao
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        iniciarAtualizado()
+                        try {
+                            awaitRelease()
+                        } finally {
+                            finalizarAtualizado()
+                        }
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_mic),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onError,
+            modifier = Modifier.fillMaxSize(RECORD_ICON_SIZE_FRACTION),
+        )
     }
 }
 
@@ -269,8 +283,9 @@ private fun InterpretingContent() {
 @Composable
 private fun InterpretedContent(
     lembrete: Lembrete,
+    salvando: Boolean,
     onConfirmar: () -> Unit,
-    onRecordAgain: () -> Unit,
+    onCancelar: () -> Unit,
 ) {
     Text(
         text = stringResource(R.string.gravacao_confirmar_titulo),
@@ -295,12 +310,16 @@ private fun InterpretedContent(
         textAlign = TextAlign.Center,
     )
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
-    Button(onClick = onConfirmar) {
-        Text(text = stringResource(R.string.gravacao_confirmar_salvar))
+    Button(onClick = onConfirmar, enabled = !salvando) {
+        Text(
+            text = stringResource(
+                if (salvando) R.string.gravacao_salvando else R.string.gravacao_confirmar_salvar,
+            ),
+        )
     }
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
-    OutlinedButton(onClick = onRecordAgain) {
-        Text(text = stringResource(R.string.gravacao_gravar_novamente))
+    OutlinedButton(onClick = onCancelar, enabled = !salvando) {
+        Text(text = stringResource(R.string.cancelar))
     }
 }
 
@@ -353,7 +372,10 @@ private fun SavedContent(
 }
 
 @Composable
-private fun PermissionDeniedContent(onTryAgain: () -> Unit) {
+private fun PermissionDeniedContent(
+    onTryAgain: () -> Unit,
+    onAbrirConfiguracoes: () -> Unit,
+) {
     Text(
         text = stringResource(R.string.gravacao_permissao_negada_titulo),
         style = MaterialTheme.typography.titleMedium,
@@ -369,6 +391,10 @@ private fun PermissionDeniedContent(onTryAgain: () -> Unit) {
     Spacer(modifier = Modifier.height(Dimensoes.EspacamentoGrande))
     Button(onClick = onTryAgain) {
         Text(text = stringResource(R.string.gravacao_tentar_novamente))
+    }
+    Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPequeno))
+    OutlinedButton(onClick = onAbrirConfiguracoes) {
+        Text(text = stringResource(R.string.abrir_configuracoes))
     }
 }
 

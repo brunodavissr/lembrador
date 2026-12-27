@@ -26,7 +26,7 @@ sealed interface ResultadoInterpretacao {
 
 /** Motivos tipados de falha. A mensagem para o usuário fica na camada de interface. */
 sealed interface MotivoFalhaInterpretacao {
-    /** A chave da API não foi configurada no `local.properties`. */
+    /** A chave da API não foi configurada na aba Configurações. */
     data object ChaveAusente : MotivoFalhaInterpretacao
 
     /** A API recusou a chave (401 ou 403). */

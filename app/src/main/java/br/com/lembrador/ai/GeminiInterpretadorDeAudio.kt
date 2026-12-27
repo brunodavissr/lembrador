@@ -18,6 +18,7 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDateTime
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,26 +31,36 @@ import kotlinx.serialization.json.Json
  * Fluxo: lê o arquivo, converte para base64, envia junto com o prompt e lê o JSON de volta.
  * Cada tipo de erro vira um [MotivoFalhaInterpretacao] diferente, para a tela explicar o problema.
  *
- * @param apiKey chave da API vinda do `BuildConfig`. Vazia significa que o app não foi configurado.
+ * @param obterChaveApi lê a chave salva nas configurações do aparelho. Vazia significa que o app ainda não foi configurado.
  */
 class GeminiInterpretadorDeAudio(
-    private val apiKey: String,
+    private val obterChaveApi: () -> String,
     private val httpClient: HttpClient,
     private val json: Json = jsonGemini,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : InterpretadorDeAudio {
 
     override suspend fun interpretar(audio: File, agora: LocalDateTime): ResultadoInterpretacao {
+        val apiKey = obterChaveApi().trim()
         if (apiKey.isBlank()) {
             return ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.ChaveAusente)
         }
 
-        return try {
-            // Ler o arquivo é trabalho de disco, então fica fora da thread principal.
-            val audioEmBase64 = withContext(ioDispatcher) {
+        // Ler o arquivo é trabalho de disco, então fica fora da thread principal.
+        // Um erro aqui é local (arquivo apagado ou sem permissão), não falta de internet.
+        val audioEmBase64 = try {
+            withContext(ioDispatcher) {
                 Base64.getEncoder().encodeToString(audio.readBytes())
             }
+        } catch (cancelamento: CancellationException) {
+            throw cancelamento
+        } catch (_: IOException) {
+            return ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.ErroInesperado)
+        } catch (_: SecurityException) {
+            return ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.ErroInesperado)
+        }
 
+        return try {
             val requisicao = montarRequisicao(audioEmBase64, agora)
 
             val httpResponse = httpClient.post(GeminiConfig.URL) {
@@ -72,6 +83,8 @@ class GeminiInterpretadorDeAudio(
             val resposta = json.decodeFromString<GeminiResponse>(corpo)
             val texto = textoDaResposta(resposta)
             interpretarResposta(texto, agora, json)
+        } catch (cancelamento: CancellationException) {
+            throw cancelamento
         } catch (erro: ResponseException) {
             // Respostas 4xx/5xx chegam aqui. 401 e 403 significam que a chave foi recusada.
             val status = erro.response.status
@@ -89,6 +102,9 @@ class GeminiInterpretadorDeAudio(
         } catch (erro: SerializationException) {
             // A resposta chegou, mas não é o JSON que a classe LembreteJson espera.
             ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.RespostaInvalida)
+        } catch (_: Exception) {
+            // Qualquer outro problema inesperado (engine HTTP, resposta estranha) vira erro tratado.
+            ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.ErroInesperado)
         }
     }
 

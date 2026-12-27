@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -188,6 +190,33 @@ class ListaLembretesViewModelTest {
         assertTrue(viewModel.erroExclusao.value)
     }
 
+    @Test
+    fun `falha ao observar o banco vira estado Erro e permite tentar de novo`() = runTest(dispatcher) {
+        repositorio.falharAoObservar = true
+        val viewModel = criarViewModel()
+
+        viewModel.estado.test {
+            assertEquals(ListaLembretesUiState.Carregando, awaitItem())
+            assertEquals(ListaLembretesUiState.Erro, awaitItem())
+
+            repositorio.falharAoObservar = false
+            viewModel.tentarNovamenteCarregamento()
+
+            assertEquals(ListaLembretesUiState.Pronta(emptyList()), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `reagendarAlarmesPendentes chama o repositorio`() = runTest(dispatcher) {
+        val viewModel = criarViewModel()
+
+        viewModel.reagendarAlarmesPendentes()
+        advanceUntilIdle()
+
+        assertEquals(1, repositorio.reagendamentos)
+    }
+
     /** Repositório falso em memória. Simula o comportamento do banco sem tocar em disco. */
     private class RepositorioFalso : LembreteRepository {
         private val lembretes = MutableStateFlow<List<Lembrete>>(emptyList())
@@ -195,9 +224,14 @@ class ListaLembretesViewModelTest {
 
         var falharAoSalvar = false
         var falharAoExcluir = false
+        var falharAoObservar = false
+        var reagendamentos = 0
         var resultadoDoAlarme: ResultadoSalvamento = ResultadoSalvamento.AlarmeAgendado
 
-        override fun observar(): Flow<List<Lembrete>> = lembretes
+        override fun observar(): Flow<List<Lembrete>> = flow {
+            if (falharAoObservar) throw IOException("falha simulada")
+            emitAll(lembretes)
+        }
 
         override suspend fun salvar(lembrete: Lembrete): ResultadoSalvamento {
             if (falharAoSalvar) throw IOException("falha simulada")
@@ -210,7 +244,9 @@ class ListaLembretesViewModelTest {
             lembretes.update { atual -> atual.filter { it.id != id } }
         }
 
-        override suspend fun reagendarFuturos() = Unit
+        override suspend fun reagendarFuturos() {
+            reagendamentos += 1
+        }
 
         fun lembretesSalvos(): List<Lembrete> = lembretes.value
     }

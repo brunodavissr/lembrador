@@ -4,9 +4,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Data e hora juntas. `data class` de novo: só agrupa dois valores e ganha `copy` de graça.
@@ -66,8 +68,17 @@ fun Lembrete.estaNoFuturo(agora: LocalDateTime): Boolean {
 object FormatoLembrete {
     private val data: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     private val hora: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+    private val mesAno: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM 'de' yyyy", Locale.forLanguageTag("pt-BR"))
 
     fun data(valor: LocalDate): String = valor.format(data)
 
     fun hora(valor: LocalTime): String = valor.format(hora)
+
+    /** Ex.: "Dezembro de 2026", usado no cabeçalho do calendário. */
+    fun mes(valor: YearMonth): String {
+        val texto = valor.format(mesAno)
+        return texto.replaceFirstChar { letra ->
+            if (letra.isLowerCase()) letra.titlecase(Locale.forLanguageTag("pt-BR")) else letra.toString()
+        }
+    }
 }

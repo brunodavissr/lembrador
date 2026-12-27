@@ -1,16 +1,12 @@
 package br.com.lembrador.ui.lista
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -20,7 +16,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,16 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.com.lembrador.LembradorApplication
 import br.com.lembrador.R
 import br.com.lembrador.alarm.abrirConfiguracoesDeAlarme
-import br.com.lembrador.domain.FormatoLembrete
 import br.com.lembrador.domain.Lembrete
 import br.com.lembrador.domain.ResultadoSalvamento
 import br.com.lembrador.ui.alarme.mensagemDoAlarme
-import br.com.lembrador.ui.componentes.TextoCentralizado
+import br.com.lembrador.ui.componentes.ExecutarAoRetomar
 import br.com.lembrador.ui.tema.Dimensoes
 import java.time.LocalDate
 import java.time.LocalTime
@@ -64,6 +59,8 @@ fun ListaLembretesRoute() {
     val avisoAlarme by viewModel.avisoAlarme.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
 
+    ExecutarAoRetomar { viewModel.reagendarAlarmesPendentes() }
+
     ListaLembretesScreen(
         estado = estado,
         formulario = formulario,
@@ -78,6 +75,7 @@ fun ListaLembretesRoute() {
         onExcluir = viewModel::excluir,
         onErroExclusaoExibido = viewModel::dispensarErroExclusao,
         onAvisoAlarmeExibido = viewModel::dispensarAvisoAlarme,
+        onTentarNovamente = viewModel::tentarNovamenteCarregamento,
         onAbrirConfiguracaoAlarme = { contexto.abrirConfiguracoesDeAlarme() },
     )
 }
@@ -101,6 +99,7 @@ fun ListaLembretesScreen(
     onExcluir: (Long) -> Unit,
     onErroExclusaoExibido: () -> Unit,
     onAvisoAlarmeExibido: () -> Unit,
+    onTentarNovamente: () -> Unit,
     onAbrirConfiguracaoAlarme: () -> Unit,
 ) {
     val mensagemErroExclusao = stringResource(R.string.erro_excluir)
@@ -157,6 +156,11 @@ fun ListaLembretesScreen(
                 onExcluir = onExcluir,
                 modifier = Modifier.padding(espacamentoInterno),
             )
+
+            ListaLembretesUiState.Erro -> ErroCarregamento(
+                onTentarNovamente = onTentarNovamente,
+                modifier = Modifier.padding(espacamentoInterno),
+            )
         }
     }
 
@@ -173,63 +177,38 @@ fun ListaLembretesScreen(
 }
 
 @Composable
-private fun ConteudoPronto(
-    lembretes: List<Lembrete>,
-    onExcluir: (Long) -> Unit,
+private fun ErroCarregamento(
+    onTentarNovamente: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (lembretes.isEmpty()) {
-        TextoCentralizado(
-            texto = stringResource(R.string.lista_vazia),
-            modifier = modifier,
-        )
-        return
-    }
-
-    LazyColumn(
+    Box(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(Dimensoes.EspacamentoPadrao),
-        verticalArrangement = Arrangement.spacedBy(Dimensoes.EspacamentoPequeno),
+        contentAlignment = Alignment.Center,
     ) {
-        // `key` diz ao Compose qual item é qual, para ele animar e reaproveitar corretamente.
-        items(items = lembretes, key = { it.id }) { lembrete ->
-            ItemLembrete(
-                lembrete = lembrete,
-                onExcluir = { onExcluir(lembrete.id) },
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = stringResource(R.string.erro_carregar_lembretes),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
             )
+            Spacer(modifier = Modifier.height(Dimensoes.EspacamentoPadrao))
+            Button(onClick = onTentarNovamente) {
+                Text(text = stringResource(R.string.tentar_novamente))
+            }
         }
     }
 }
 
 @Composable
-private fun ItemLembrete(
-    lembrete: Lembrete,
-    onExcluir: () -> Unit,
+private fun ConteudoPronto(
+    lembretes: List<Lembrete>,
+    onExcluir: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Dimensoes.EspacamentoPadrao),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = lembrete.titulo,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = stringResource(
-                        R.string.data_hora_lembrete,
-                        FormatoLembrete.data(lembrete.data),
-                        FormatoLembrete.hora(lembrete.hora),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            TextButton(onClick = onExcluir) {
-                Text(text = stringResource(R.string.excluir))
-            }
-        }
-    }
+    CalendarioLembretes(
+        lembretes = lembretes,
+        onExcluir = onExcluir,
+        modifier = modifier,
+    )
 }

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import br.com.lembrador.system.abrirTelaDeConfiguracao
 
 /**
  * Abre a tela do sistema em que o usuário permite "alarmes e lembretes" para este app.
@@ -16,7 +17,6 @@ fun Context.abrirConfiguracoesDeAlarme() {
 
     val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
         data = Uri.parse("package:$packageName")
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    startActivity(intent)
+    abrirTelaDeConfiguracao(intent)
 }

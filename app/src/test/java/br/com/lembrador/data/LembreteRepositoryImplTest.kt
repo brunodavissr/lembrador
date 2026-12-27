@@ -105,6 +105,70 @@ class LembreteRepositoryImplTest {
         assertTrue(agendador.agendados.isEmpty())
     }
 
+    @Test
+    fun `salvar com SecurityException ao agendar devolve SemPermissaoDeAlarme`() = runTest {
+        val dao = DaoFalso()
+        val agendador = AgendadorFalso(permitido = true).apply {
+            falharAoAgendar = { SecurityException("permissão revogada") }
+        }
+        val repositorio = criarRepositorio(dao, agendador)
+
+        val resultado = repositorio.salvar(
+            lembreteEm(data = LocalDate.of(2026, 12, 22), hora = LocalTime.of(10, 0)),
+        )
+
+        assertEquals(ResultadoSalvamento.SemPermissaoDeAlarme, resultado)
+        assertEquals(1, dao.listarTodos().size)
+    }
+
+    @Test
+    fun `salvar com falha inesperada ao agendar devolve FalhaAoAgendarAlarme`() = runTest {
+        val dao = DaoFalso()
+        val agendador = AgendadorFalso(permitido = true).apply {
+            falharAoAgendar = { IllegalStateException("falha simulada") }
+        }
+        val repositorio = criarRepositorio(dao, agendador)
+
+        val resultado = repositorio.salvar(
+            lembreteEm(data = LocalDate.of(2026, 12, 22), hora = LocalTime.of(10, 0)),
+        )
+
+        assertEquals(ResultadoSalvamento.FalhaAoAgendarAlarme, resultado)
+        assertEquals(1, dao.listarTodos().size)
+    }
+
+    @Test
+    fun `reagendar continua depois de falhar em um lembrete`() = runTest {
+        val dao = DaoFalso()
+        val agendador = AgendadorFalso(permitido = true).apply {
+            falharAoAgendar = { lembrete ->
+                if (lembrete.titulo == "Com erro") IllegalStateException("falha simulada") else null
+            }
+        }
+        val repositorio = criarRepositorio(dao, agendador)
+        dao.inserir(LembreteEntity(titulo = "Com erro", data = "2026-12-22", hora = "10:00"))
+        dao.inserir(LembreteEntity(titulo = "Futuro", data = "2026-12-22", hora = "11:00"))
+
+        repositorio.reagendarFuturos()
+
+        assertEquals(listOf("Futuro"), agendador.agendados.map { it.titulo })
+    }
+
+    @Test
+    fun `reagendar para quando a permissao e revogada no meio`() = runTest {
+        val dao = DaoFalso()
+        val agendador = AgendadorFalso(permitido = true).apply {
+            falharAoAgendar = { SecurityException("permissão revogada") }
+        }
+        val repositorio = criarRepositorio(dao, agendador)
+        dao.inserir(LembreteEntity(titulo = "Primeiro", data = "2026-12-22", hora = "10:00"))
+        dao.inserir(LembreteEntity(titulo = "Segundo", data = "2026-12-22", hora = "11:00"))
+
+        repositorio.reagendarFuturos()
+
+        assertTrue(agendador.agendados.isEmpty())
+    }
+
     private fun lembreteEm(data: LocalDate, hora: LocalTime) = Lembrete(
         titulo = "Pagar conta",
         data = data,
@@ -137,10 +201,12 @@ class LembreteRepositoryImplTest {
     ) : AgendadorDeAlarme {
         val agendados = mutableListOf<Lembrete>()
         val cancelados = mutableListOf<Long>()
+        var falharAoAgendar: (Lembrete) -> Throwable? = { null }
 
         override fun podeAgendarAlarmesExatos(): Boolean = permitido
 
         override fun agendar(lembrete: Lembrete) {
+            falharAoAgendar(lembrete)?.let { erro -> throw erro }
             agendados += lembrete
         }
 

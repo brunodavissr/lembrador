@@ -15,10 +15,14 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -34,6 +38,9 @@ sealed interface ListaLembretesUiState {
 
     /** Lista pronta. Pode estar vazia; nesse caso a tela mostra uma mensagem. */
     data class Pronta(val lembretes: List<Lembrete>) : ListaLembretesUiState
+
+    /** Falha ao ler o banco. A tela mostra um erro e permite tentar de novo. */
+    data object Erro : ListaLembretesUiState
 }
 
 /**
@@ -56,24 +63,37 @@ data class FormularioLembrete(
  *
  * @param agora relógio injetado. Em produção usa a hora real; nos testes, uma data fixa.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ListaLembretesViewModel(
     private val repositorio: LembreteRepository,
     private val agora: () -> LocalDateTime = { LocalDateTime.now() },
 ) : ViewModel() {
 
+    /** Muda a cada tentativa de leitura, fazendo o `flatMapLatest` assinar o banco de novo. */
+    private val tentativasDeLeitura = MutableStateFlow(0)
+
     /**
      * `stateIn` transforma o `Flow` do banco em um `StateFlow`, que sempre guarda o último valor.
      * `WhileSubscribed` mantém a conexão com o banco só enquanto a tela estiver observando.
+     *
+     * `catch` impede que uma falha do banco encerre o Flow e deixe a tela presa em "Carregando":
+     * em vez disso, o estado vira [ListaLembretesUiState.Erro].
      */
-    val estado: StateFlow<ListaLembretesUiState> = repositorio.observar()
-        .map<List<Lembrete>, ListaLembretesUiState> { lembretes ->
-            ListaLembretesUiState.Pronta(lembretes)
+    val estado: StateFlow<ListaLembretesUiState> = tentativasDeLeitura
+        .flatMapLatest {
+            repositorio.observar()
+                .map<List<Lembrete>, ListaLembretesUiState> { lembretes ->
+                    ListaLembretesUiState.Pronta(lembretes)
+                }
+                .catch { emit(ListaLembretesUiState.Erro) }
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(TEMPO_LIMITE_MS),
             initialValue = ListaLembretesUiState.Carregando,
         )
+
+    private var jobReagendamento: Job? = null
 
     private val _formulario = MutableStateFlow<FormularioLembrete?>(null)
 
@@ -161,6 +181,22 @@ class ListaLembretesViewModel(
 
     fun dispensarAvisoAlarme() {
         _avisoAlarme.value = null
+    }
+
+    /** Tenta ler o banco de novo depois de um erro de carregamento. */
+    fun tentarNovamenteCarregamento() {
+        tentativasDeLeitura.update { it + 1 }
+    }
+
+    /**
+     * Reagenda os lembretes futuros. Chamado quando o app volta para a frente, porque o usuário
+     * pode ter acabado de conceder a permissão de alarmes exatos nas configurações do sistema.
+     */
+    fun reagendarAlarmesPendentes() {
+        if (jobReagendamento?.isActive == true) return
+        jobReagendamento = viewModelScope.launch {
+            executarSeguro { repositorio.reagendarFuturos() }
+        }
     }
 
     /** Altera o formulário só se ele estiver aberto. `update` troca o valor de forma segura entre threads. */

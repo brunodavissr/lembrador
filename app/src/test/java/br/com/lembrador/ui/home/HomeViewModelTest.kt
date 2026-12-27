@@ -101,7 +101,8 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `parar gravacao muda para Recorded com a duracao`() = runTest(dispatcher) {
+    fun `soltar o botao ja interpreta o audio automaticamente`() = runTest(dispatcher) {
+        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
         val viewModel = criarViewModel()
 
         viewModel.startRecording()
@@ -112,7 +113,19 @@ class HomeViewModelTest {
         viewModel.stopRecording()
         advanceUntilIdle()
 
-        assertEquals(RecordingUiState.Recorded(durationSeconds = 2), viewModel.uiState.value)
+        assertEquals(RecordingUiState.Interpreted(lembreteDeTeste()), viewModel.uiState.value)
+        assertEquals(agora, interpretadorFalso.agoraRecebido)
+    }
+
+    @Test
+    fun `soltar o botao antes de o microfone abrir cancela a gravacao`() = runTest(dispatcher) {
+        val viewModel = criarViewModel()
+
+        viewModel.startRecording()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+
+        assertEquals(RecordingUiState.Idle, viewModel.uiState.value)
     }
 
     @Test
@@ -150,26 +163,10 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `interpretar com sucesso mostra o lembrete para confirmacao`() = runTest(dispatcher) {
-        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
-        val viewModel = criarViewModel()
-        levarAoEstadoRecorded(viewModel)
-
-        viewModel.interpretarGravacao()
-        advanceUntilIdle()
-
-        assertEquals(RecordingUiState.Interpreted(lembreteDeTeste()), viewModel.uiState.value)
-        assertEquals(agora, interpretadorFalso.agoraRecebido)
-    }
-
-    @Test
     fun `falha na interpretacao mostra o motivo e permite tentar de novo`() = runTest(dispatcher) {
         interpretadorFalso.resultado = ResultadoInterpretacao.Falha(MotivoFalhaInterpretacao.SemConexao)
         val viewModel = criarViewModel()
-        levarAoEstadoRecorded(viewModel)
-
-        viewModel.interpretarGravacao()
-        advanceUntilIdle()
+        levarAoEstadoInterpretationFailed(viewModel)
 
         assertEquals(
             RecordingUiState.InterpretationFailed(MotivoFalhaInterpretacao.SemConexao),
@@ -180,16 +177,17 @@ class HomeViewModelTest {
         viewModel.interpretarGravacao()
         advanceUntilIdle()
 
-        assertTrue(viewModel.uiState.value is RecordingUiState.Interpreted)
+        assertEquals(RecordingUiState.Interpreted(lembreteDeTeste()), viewModel.uiState.value)
     }
 
     @Test
     fun `excecao inesperada na interpretacao vira ErroInesperado`() = runTest(dispatcher) {
         interpretadorFalso.lancarExcecao = true
         val viewModel = criarViewModel()
-        levarAoEstadoRecorded(viewModel)
 
-        viewModel.interpretarGravacao()
+        viewModel.startRecording()
+        runCurrent()
+        viewModel.stopRecording()
         advanceUntilIdle()
 
         assertEquals(
@@ -200,11 +198,8 @@ class HomeViewModelTest {
 
     @Test
     fun `confirmar salva o lembrete no repositorio`() = runTest(dispatcher) {
-        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
         val viewModel = criarViewModel()
-        levarAoEstadoRecorded(viewModel)
-        viewModel.interpretarGravacao()
-        advanceUntilIdle()
+        levarAoEstadoInterpreted(viewModel)
 
         viewModel.confirmarLembrete()
         advanceUntilIdle()
@@ -217,13 +212,30 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `dois toques em confirmar salvam o lembrete uma vez so`() = runTest(dispatcher) {
+        val viewModel = criarViewModel()
+        levarAoEstadoInterpreted(viewModel)
+
+        viewModel.confirmarLembrete()
+        assertEquals(
+            RecordingUiState.Interpreted(lembreteDeTeste(), salvando = true),
+            viewModel.uiState.value,
+        )
+        viewModel.confirmarLembrete()
+        advanceUntilIdle()
+
+        assertEquals(1, repositorioFalso.salvos().size)
+        assertEquals(
+            RecordingUiState.Saved(lembreteDeTeste(), ResultadoSalvamento.AlarmeAgendado),
+            viewModel.uiState.value,
+        )
+    }
+
+    @Test
     fun `falha ao salvar mostra erro SaveFailed`() = runTest(dispatcher) {
-        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
         repositorioFalso.falharAoSalvar = true
         val viewModel = criarViewModel()
-        levarAoEstadoRecorded(viewModel)
-        viewModel.interpretarGravacao()
-        advanceUntilIdle()
+        levarAoEstadoInterpreted(viewModel)
 
         viewModel.confirmarLembrete()
         advanceUntilIdle()
@@ -243,18 +255,31 @@ class HomeViewModelTest {
     }
 
     /**
-     * Atalho de teste: leva o ViewModel ao estado Recorded pelo caminho real (gravar e parar).
+     * Atalho de teste: leva o ViewModel ao estado InterpretationFailed pelo caminho real
+     * (segurar, soltar e deixar a interpretação falhar).
      *
      * Paramos a gravação antes de `advanceUntilIdle()`: enquanto o cronômetro roda, sempre há
      * um próximo segundo agendado, e o teste nunca terminaria esperando a fila ficar vazia.
      */
-    private fun TestScope.levarAoEstadoRecorded(viewModel: HomeViewModel) {
+    private fun TestScope.levarAoEstadoInterpretationFailed(viewModel: HomeViewModel) {
         viewModel.startRecording()
         runCurrent()
         viewModel.stopRecording()
         advanceUntilIdle()
-        check(viewModel.uiState.value is RecordingUiState.Recorded) {
-            "Esperava Recorded, veio ${viewModel.uiState.value}"
+        check(viewModel.uiState.value is RecordingUiState.InterpretationFailed) {
+            "Esperava InterpretationFailed, veio ${viewModel.uiState.value}"
+        }
+    }
+
+    /** Atalho de teste: grava, solta e espera a interpretação dar certo. */
+    private fun TestScope.levarAoEstadoInterpreted(viewModel: HomeViewModel) {
+        interpretadorFalso.resultado = ResultadoInterpretacao.Sucesso(lembreteDeTeste())
+        viewModel.startRecording()
+        runCurrent()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+        check(viewModel.uiState.value is RecordingUiState.Interpreted) {
+            "Esperava Interpreted, veio ${viewModel.uiState.value}"
         }
     }
 
